@@ -35,3 +35,4 @@ Machine state: [`cascade-retarget-2.0.0-M1.json`](cascade-retarget-2.0.0-M1.json
 ## Log
 
 - 2026-12-18 — wave planned.
+- 2026-12-18 — **parked** `BuildSpeed`: verify-only: its Spine versions live in .github/workflows/build.yml env (COMPILER/VALIDATION/CORE_JVM/CORE_JVM_COMPILER_VERSION), which the buildSrc pin step cannot edit; copyright commit 109fb5d kept on its wave branch for a hand-made PR once all four publish 2.0.0-M1

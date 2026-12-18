@@ -43,12 +43,18 @@
         "group_path": "io/spine",
         "artifact": "spine-base"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
       "pin_vector": {},
       "adapt_rounds": 0,
-      "built": null,
-      "pr": null,
+      "built": {
+        "head": "a686e2b8a868c1cd0688879837fb50321a3a16fe",
+        "at": "2026-12-18T20:05:01Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/base-libraries/pull/985",
+        "head": "a686e2b8a868c1cd0688879837fb50321a3a16fe"
+      },
       "parked": null
     },
     "reflect": {
@@ -59,11 +65,14 @@
         "group_path": "io/spine",
         "artifact": "spine-reflect"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
       "pin_vector": {},
       "adapt_rounds": 0,
-      "built": null,
+      "built": {
+        "head": "eb0ca68d661bdaa1b1613ebab8c63628448fba5a",
+        "at": "2026-12-18T20:05:21Z"
+      },
       "pr": null,
       "parked": null
     },
@@ -78,11 +87,17 @@
         "group_path": "io/spine",
         "artifact": "spine-logging"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "reflect": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
-      "built": null,
+      "built": {
+        "head": "b3c55324d931d07935533b908995b04953fd398c",
+        "at": "2026-12-18T20:06:24Z"
+      },
       "pr": null,
       "parked": null
     },
@@ -96,11 +111,16 @@
         "group_path": "io/spine/tools",
         "artifact": "base-testlib"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
-      "adapt_rounds": 0,
-      "built": null,
+      "pin_vector": {
+        "logging": "2.0.0-M1"
+      },
+      "adapt_rounds": 1,
+      "built": {
+        "head": "ffbffe36a4dfdaabd787303dfa54df5dddb77286",
+        "at": "2026-12-18T20:09:19Z"
+      },
       "pr": null,
       "parked": null
     },
@@ -114,11 +134,16 @@
         "group_path": "io/spine/tools",
         "artifact": "dokka-extensions"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
-      "built": null,
+      "built": {
+        "head": "db0aa0af8479ea41821ec2c87594e419e2790a4e",
+        "at": "2026-12-18T20:09:42Z"
+      },
       "pr": null,
       "parked": null
     },
@@ -134,11 +159,18 @@
         "group_path": "io/spine/tools",
         "artifact": "jvm-tools"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
-      "built": null,
+      "built": {
+        "head": "ffdbd6387ab1a9cba5d99b3a5eaadbe6e05de044",
+        "at": "2026-12-18T20:12:04Z"
+      },
       "pr": null,
       "parked": null
     },
@@ -155,11 +187,19 @@
         "group_path": "io/spine/tools",
         "artifact": "prototap-gradle-plugin"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
-      "built": null,
+      "built": {
+        "head": "8d7028687690cdb672c8ec9dc52d6203a684c7e4",
+        "at": "2026-12-18T20:13:12Z"
+      },
       "pr": null,
       "parked": null
     },
@@ -178,11 +218,21 @@
         "group_path": "io/spine/tools",
         "artifact": "compiler-jvm"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "ProtoTap": "2.0.0-M1",
+        "base-libraries": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "reflect": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
-      "built": null,
+      "built": {
+        "head": "f813521418cb233d26b0130922d3ba49704da1c5",
+        "at": "2026-12-18T20:18:49Z"
+      },
       "pr": null,
       "parked": null
     },
@@ -202,11 +252,22 @@
         "group_path": "io/spine/tools",
         "artifact": "validation-java"
       },
-      "state": "pending",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
-      "adapt_rounds": 0,
-      "built": null,
+      "pin_vector": {
+        "ProtoTap": "2.0.0-M1",
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "reflect": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1"
+      },
+      "adapt_rounds": 1,
+      "built": {
+        "head": "a1c94d6bf26ffdfbbb27ff5ae6573c6bf009d6ae",
+        "at": "2026-12-18T20:31:17Z"
+      },
       "pr": null,
       "parked": null
     },
@@ -227,9 +288,18 @@
         "group_path": "io/spine/tools",
         "artifact": "core-jvm-gradle-plugin"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "ProtoTap": "2.0.0-M1",
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "reflect": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -249,9 +319,15 @@
         "group_path": "io/spine",
         "artifact": "spine-base-types"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -270,9 +346,14 @@
         "group_path": "io/spine",
         "artifact": "spine-change"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -295,9 +376,18 @@
         "group_path": "io/spine",
         "artifact": "spine-time"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "ProtoTap": "2.0.0-M1",
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -318,9 +408,16 @@
         "group_path": "io/spine",
         "artifact": "spine-money"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -345,9 +442,20 @@
         "group_path": "io/spine",
         "artifact": "spine-core"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "base-types": "2.0.0-M1",
+        "change": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "reflect": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "time": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -366,9 +474,14 @@
         "group_path": "io/spine",
         "artifact": "spine-rdbms"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "compiler": "2.0.0-M1",
+        "core-jvm": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -391,9 +504,18 @@
         "group_path": "io/spine/gcloud",
         "artifact": "spine-datastore"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "base-types": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -415,9 +537,17 @@
         "group_path": "io/spine/delivery",
         "artifact": "spine-delivery-server"
       },
-      "state": "pending",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
-      "pin_vector": {},
+      "pin_vector": {
+        "compiler": "2.0.0-M1",
+        "core-jvm": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "time": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
@@ -433,13 +563,13 @@
         "group_path": "",
         "artifact": ""
       },
-      "state": "pending",
+      "state": "parked",
       "target_version": null,
       "pin_vector": {},
       "adapt_rounds": 0,
       "built": null,
       "pr": null,
-      "parked": null
+      "parked": "verify-only: its Spine versions live in .github/workflows/build.yml env (COMPILER/VALIDATION/CORE_JVM/CORE_JVM_COMPILER_VERSION), which the buildSrc pin step cannot edit; copyright commit 109fb5d kept on its wave branch for a hand-made PR once all four publish 2.0.0-M1"
     }
   },
   "excluded": {},
