@@ -98,12 +98,12 @@
       },
       "adapt_rounds": 0,
       "built": {
-        "head": "b3c55324d931d07935533b908995b04953fd398c",
-        "at": "2026-12-18T20:06:24Z"
+        "head": "76b37b505c09911a6540d4744022e7eaa925e643",
+        "at": "2026-12-18T21:28:21Z"
       },
       "pr": {
         "url": "https://github.com/SpineEventEngine/logging/pull/156",
-        "head": "9be82bfaf0306dc40d84df145fd370f3aa804aa9"
+        "head": "76b37b505c09911a6540d4744022e7eaa925e643"
       },
       "parked": null
     },
@@ -117,7 +117,7 @@
         "group_path": "io/spine/tools",
         "artifact": "base-testlib"
       },
-      "state": "published-local",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "logging": "2.0.0-M1"
@@ -140,7 +140,7 @@
         "group_path": "io/spine/tools",
         "artifact": "dokka-extensions"
       },
-      "state": "published-local",
+      "state": "pr-open",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1"
@@ -297,7 +297,7 @@
         "group_path": "io/spine/tools",
         "artifact": "core-jvm-gradle-plugin"
       },
-      "state": "published-local",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -331,7 +331,7 @@
         "group_path": "io/spine",
         "artifact": "spine-base-types"
       },
-      "state": "published-local",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -361,7 +361,7 @@
         "group_path": "io/spine",
         "artifact": "spine-change"
       },
-      "state": "published-local",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -501,7 +501,7 @@
         "group_path": "io/spine",
         "artifact": "spine-rdbms"
       },
-      "state": "published-local",
+      "state": "bumped",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
@@ -567,7 +567,7 @@
         "group_path": "io/spine/delivery",
         "artifact": "spine-delivery-server"
       },
-      "state": "bumped",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
