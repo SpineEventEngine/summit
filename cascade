@@ -1490,12 +1490,18 @@ cmd_prep() {
         git switch -q -c "$branch" 2>/dev/null || git switch -q "$branch"
     fi
 
-    # Check `config` out at the commit the branch records: `git pull` moves the
-    # recorded pointer but not the checkout (a false "working tree not clean" error
-    # below), and an uninitialized `config` would be mistaken for a repo that does
-    # not consume it.
-    if git config -f .gitmodules --get submodule.config.path >/dev/null 2>&1; then
-        git submodule update --init --quiet -- config
+    # Check the config-managed submodules -- `config` and `.agents/shared`, with
+    # `config`'s own nested copy -- out at the commits the branch records: `git pull`
+    # moves the recorded pointers but not the checkouts (a false "working tree not
+    # clean" error below), and an uninitialized `config` would be mistaken for a repo
+    # that does not consume it. Edits inside a submodule survive the update and still
+    # stop the prep below.
+    local managed
+    managed="$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null \
+               | awk '{print $2}' | grep -xE 'config|\.agents/shared' || true)"
+    if [ -n "$managed" ]; then
+        # shellcheck disable=SC2086 # The two paths hold no spaces.
+        git submodule update --init --recursive --quiet -- $managed
     fi
 
     # ./config/pull — commit only what it actually changed. A repo that does not
