@@ -298,6 +298,7 @@ logging testlib
 money base-libraries
 money compiler
 money core-jvm-compiler
+money logging
 money testlib
 money validation
 reflect testlib
