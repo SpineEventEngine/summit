@@ -72,8 +72,27 @@ and `plan` refuses a name whose wave is already archived:
 
 `retarget` prerequisite: every repository must be caught up to the current
 baseline first, so that every module carries the target version. Verify the
-version guards accept the jump — Maven qualifier ordering may rank `M1` below
-the `SNAPSHOT` line.
+version guards accept the jump. Both guards accept a numbered milestone or
+release candidate of the snapshot line's own release (`2.0.0-SNAPSHOT.N` →
+`2.0.0-M1`): the local `version-bumped` gate, and `checkVersionIncrement` in CI.
+Any other qualifier keeps the plain ordering, which may rank it below the
+`SNAPSHOT` line.
+
+A wave of any kind can also carry a per-repo **edit step**, `--edit <kind>`:
+a mechanical change that `prep` applies after `./config/pull` and commits on its
+own. Until that commit lands, `status` holds the repository at `pulled`, so the
+change cannot be skipped. The only edit so far is `copyright`. It re-stamps every
+project-owned source header from the `CodeMatters Open-Source` IDEA profile,
+using the year `plan` recorded, in a commit `Update copyright headers`. A
+repository whose default profile is still `TeamDev Open-Source` is switched to
+`CodeMatters Open-Source` first. Any other default profile stops `prep` with
+exit 3, because choosing a different notice is a human decision. The header
+change to `version.gradle.kts` is committed by the version step instead, which
+keeps that file's last commit subject a version subject:
+
+```bash
+./cascade plan --kind retarget --target 2.0.0-M1 --edit copyright
+```
 
 ## 2. Drive the wave
 

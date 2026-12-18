@@ -942,12 +942,13 @@ usage: cascade plan --kind refresh|ripple|retarget
                     [--target <version>]          (retarget)
                     [--include <repo>]... [--exclude <repo>]...
                     [--slug-suffix <word>]   (distinct name, e.g. one wave per repo)
+                    [--edit copyright]       (a per-repo edit step; see EDITS)
 EOF
     exit 2
 }
 
 cmd_plan() {
-    local kind="" seed="" seed_ver="" target="" includes="" excludes="" suffix=""
+    local kind="" seed="" seed_ver="" target="" includes="" excludes="" suffix="" edit=""
     while [ $# -gt 0 ]; do
         case "$1" in
             --kind) kind="$2"; shift 2 ;;
@@ -956,12 +957,14 @@ cmd_plan() {
             --include) includes="$includes $2"; shift 2 ;;
             --exclude) excludes="$excludes $2"; shift 2 ;;
             --slug-suffix) suffix="$2"; shift 2 ;;
+            --edit) edit="$2"; shift 2 ;;
             *) usage_plan ;;
         esac
     done
     case "$kind" in refresh|ripple|retarget) ;; *) usage_plan ;; esac
     [ "$kind" = ripple ] && [ -z "$seed" ] && usage_plan
     [ "$kind" = retarget ] && [ -z "$target" ] && usage_plan
+    case "$edit" in ""|copyright) ;; *) die "unknown --edit '$edit' — known edits: copyright" ;; esac
     # The suffix becomes part of a branch name and a file name.
     case "$suffix" in *[!A-Za-z0-9-]*) die "--slug-suffix accepts letters, digits, and '-' only" ;; esac
 
@@ -1088,12 +1091,14 @@ cmd_plan() {
         --arg wave "$slug" --arg kind "$kind" --arg base "$BASE" \
         --arg cfg "$cfg_sha" --arg seed "$seed" --arg seed_ver "$seed_ver" \
         --arg target "$target" --arg created "$(date -u +%FT%TZ)" \
+        --arg edit "$edit" --arg year "$(date +%Y)" \
         --argjson repos "$repos_json" --argjson excluded "$excluded_json" \
         --argjson order "$(printf '%s\n' "$order" | jq -R . | jq -s .)" \
         '{schema: 1, wave: $wave, kind: $kind, created: $created, base: $base,
           config_sha: $cfg,
           seed: (if $seed == "" then null else {repo: $seed, version: $seed_ver} end),
           target: (if $target == "" then null else $target end),
+          edit: (if $edit == "" then null else {kind: $edit, year: $year} end),
           branch: $wave, halted: null, order: $order,
           repos: $repos, excluded: $excluded, closing_pr: null}' \
         > "$TASKS_DIR/$slug.json"
@@ -1104,14 +1109,14 @@ cmd_plan() {
         {
             printf -- '---\nslug: %s\nbranch: %s\nowner: cascade\nstatus: in-progress\nstarted: %s\n---\n\n' \
                 "$slug" "$slug" "$(date +%F)"
-            printf '# Wave `%s` (%s)\n\nMachine state: [`%s.json`](%s.json). Park reasons and decisions land here.\n\n## Repos\n\n' \
-                "$slug" "$kind" "$slug" "$slug"
+            printf '# Wave `%s` (%s%s)\n\nMachine state: [`%s.json`](%s.json). Park reasons and decisions land here.\n\n## Repos\n\n' \
+                "$slug" "$kind" "${edit:+, edit: $edit}" "$slug" "$slug"
             for repo in $final; do printf -- '- [ ] %s\n' "$repo"; done
             printf '\n## Log\n\n- %s — wave planned.\n' "$(date +%F)"
         } > "$md"
     fi
 
-    echo "Wave $slug ($kind) planned — $(printf '%s' "$final" | wc -w | tr -d ' ') repos."
+    echo "Wave $slug ($kind${edit:+, edit: $edit}) planned — $(printf '%s' "$final" | wc -w | tr -d ' ') repos."
     echo "Build order (graph toposort, wave repos only):"
     for repo in $order; do
         case " $final " in *" $repo "*) echo "   $repo  <- $(upstreams_of "$slug" "$repo" || true)";; esac
@@ -1187,6 +1192,9 @@ derive_state() { # <wave> <repo> -> prints state
     printf '%s' "$subjects" | grep -q '^Update shared agent tooling' && pulled=1
     [ "$pulled" = 1 ] || { printf '%s' "$subjects" | grep -q '.' && pulled=1; }  # branch has work => prep ran
     [ "$pulled" = 1 ] || { echo pending; return; }
+
+    # edited: the wave's edit step, if any, has landed (see EDITS).
+    edit_done "$wave" "$repo" || { echo pulled; return; }
 
     # pinned: by CONTENT — every recorded pin still present in the pin files.
     local ok=1 up pf pv have
@@ -1380,6 +1388,93 @@ cmd_next() {
 # prep — branch, pull, pins, version
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# EDITS — a per-repo edit step a wave carries (`plan --edit <kind>`)
+# ---------------------------------------------------------------------------
+#
+# An edit runs in `prep` after `./config/pull`, so it sees the floated tooling,
+# and before the pins and the version step. It lands as a commit of its own,
+# and until it does the repo reads as `pulled` (`derive_state`), so `next` keeps
+# scheduling `prep`. An edit never commits `version.gradle.kts`: every commit
+# touching that file carries a version subject (`version-policy.md`), so the
+# version step commits what the edit changed there.
+#
+#   copyright  Re-stamps every project-owned source header from the
+#              `CodeMatters Open-Source` IDEA profile, at the year `plan`
+#              froze. A repo still defaulting to `TeamDev Open-Source` is
+#              switched to it, following `config`'s adoption of the profile;
+#              any other default is a human decision (exit 3). Runs summit's
+#              copy of the `update-copyright` script, so a repo without
+#              `.agents/shared` (BuildSpeed) is covered too.
+
+COPYRIGHT_SUBJECT="Update copyright headers"
+COPYRIGHT_PROFILE="CodeMatters Open-Source"
+COPYRIGHT_PROFILE_FILE=".idea/copyright/CodeMatters_Open_Source.xml"
+COPYRIGHT_SETTINGS=".idea/copyright/profiles_settings.xml"
+COPYRIGHT_SCRIPT="$SUMMIT/.agents/skills/update-copyright/scripts/update_copyright.py"
+
+copyright_default() { # <dir> -> the default copyright profile (empty if none)
+    sed -n 's/.*<settings default="\([^"]*\)".*/\1/p' "$1/$COPYRIGHT_SETTINGS" 2>/dev/null | head -n1
+}
+
+# Whether the repo carries the wave's edit: by its commit, or — when the edit
+# had nothing to change — by the content of the wave branch's checkout.
+edit_done() { # <wave> <repo>
+    local wave="$1" repo="$2" dir="$SUMMIT/$2" branch year
+    case "$(mget "$wave" '.edit.kind // empty')" in
+        "") return 0 ;;
+        copyright) ;;
+    esac
+    branch="$(mget "$wave" .branch)"
+    grep -qx "$COPYRIGHT_SUBJECT" <<<"$(git -C "$dir" log --format=%s "origin/$BASE..$branch" 2>/dev/null)" \
+        && return 0
+    [ "$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null)" = "$branch" ] || return 1
+    [ "$(copyright_default "$dir")" = "$COPYRIGHT_PROFILE" ] || return 1
+    year="$(mget "$wave" .edit.year)"
+    python3 "$COPYRIGHT_SCRIPT" --root "$dir" --year "$year" --check >/dev/null 2>&1
+}
+
+apply_edit() { # <wave> <repo>  (cwd: the repo, on the wave branch)
+    local wave="$1" repo="$2"
+    case "$(mget "$wave" '.edit.kind // empty')" in
+        "") return 0 ;;
+        copyright) ;;
+    esac
+    if grep -qx "$COPYRIGHT_SUBJECT" <<<"$(git log --format=%s "origin/$BASE..HEAD")"; then
+        note "copyright headers already updated on this branch — skipping"
+        return 0
+    fi
+    [ -f "$COPYRIGHT_PROFILE_FILE" ] \
+        || git -C "$SUMMIT/config" show "origin/$BASE:$COPYRIGHT_PROFILE_FILE" > "$COPYRIGHT_PROFILE_FILE" \
+        || die "cannot read $COPYRIGHT_PROFILE_FILE from config's origin/$BASE"
+    local def; def="$(copyright_default .)"
+    if [ "$def" = "TeamDev Open-Source" ]; then
+        sed_inplace "s/\"TeamDev Open-Source\"/\"$COPYRIGHT_PROFILE\"/g" "$COPYRIGHT_SETTINGS"
+        note "$repo: default copyright profile '$def' -> '$COPYRIGHT_PROFILE'"
+        def="$(copyright_default .)"
+    fi
+    if [ "$def" != "$COPYRIGHT_PROFILE" ]; then
+        git checkout -q -- .idea/copyright 2>/dev/null || true
+        warn "$repo defaults to the copyright profile '${def:-<none>}' — choosing its notice is a human decision."
+        warn "Set $COPYRIGHT_SETTINGS (or --exclude the repo), then: ./cascade prep $repo"
+        exit 3
+    fi
+    local out
+    out="$(python3 "$COPYRIGHT_SCRIPT" --root . --year "$(mget "$wave" .edit.year)")" \
+        || die "update-copyright failed in $repo"
+    note "$repo: $(printf '%s\n' "$out" | sed -n 2p)"
+    # Stage exactly what the script and the profile switch changed: other dirt
+    # in the tree (a nested submodule's checkout) stays out of the commit.
+    { printf '%s\n' "$out" | tail -n +3 | grep -vx 'version.gradle.kts' || true
+      printf '%s\n' "$COPYRIGHT_SETTINGS" "$COPYRIGHT_PROFILE_FILE"
+    } | git add --pathspec-from-file=-
+    if git diff --cached --quiet; then
+        note "copyright headers already current in $repo — no edit commit"
+    else
+        git commit -q -m "$COPYRIGHT_SUBJECT"
+    fi
+}
+
 cmd_prep() {
     local repo="${1:?usage: cascade prep <repo>}" wave
     wave="$(active_wave)"
@@ -1423,6 +1518,9 @@ cmd_prep() {
     else
         note "shared tooling already pulled on this branch — skipping"
     fi
+
+    # The wave's edit step, if it carries one (see EDITS).
+    apply_edit "$wave" "$repo"
 
     # Apply the wave's pin deltas (in-wave upstreams only).
     local up upver pf c cur cur_re nfound
@@ -1489,6 +1587,12 @@ cmd_prep() {
                 next="$(version_of "$repo")"
                 note "already bumped on this branch ($next) — skipping"
             fi
+        fi
+        # A header the edit step refreshed in this file (see EDITS).
+        if ! git diff --quiet -- "$f"; then
+            local verb="Bump version"
+            [ "$kind" = retarget ] && verb="Set version"
+            git commit -q -m "$verb -> \`$(version_of "$repo")\`" -- "$f"
         fi
         mset "$wave" '.repos[$r].target_version = $v' --arg r "$repo" --arg v "${next:-$cur}"
     fi
@@ -1670,11 +1774,15 @@ EOF
 }
 
 pr_title() {
-    local wave kind; wave="$(active_wave)"; kind="$(mget "$wave" .kind)"
+    local wave kind title; wave="$(active_wave)"; kind="$(mget "$wave" .kind)"
     case "$kind" in
-        retarget) echo "Set version to \`$(mget "$wave" .target)\`" ;;
-        *)        echo "Rebuild with refreshed dependencies" ;;
+        retarget) title="Set version to \`$(mget "$wave" .target)\`" ;;
+        *)        title="Rebuild with refreshed dependencies" ;;
     esac
+    case "$(mget "$wave" '.edit.kind // empty')" in
+        copyright) title="$title and update copyright headers" ;;
+    esac
+    echo "$title"
 }
 
 # ---------------------------------------------------------------------------
