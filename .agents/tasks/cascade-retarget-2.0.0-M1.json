@@ -150,7 +150,10 @@
         "head": "db0aa0af8479ea41821ec2c87594e419e2790a4e",
         "at": "2026-12-18T20:09:42Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/dokka-tools/pull/15",
+        "head": "db0aa0af8479ea41821ec2c87594e419e2790a4e"
+      },
       "parked": null
     },
     "tool-base": {
