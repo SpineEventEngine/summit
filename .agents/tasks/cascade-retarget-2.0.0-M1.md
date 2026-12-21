@@ -38,3 +38,6 @@ Machine state: [`cascade-retarget-2.0.0-M1.json`](cascade-retarget-2.0.0-M1.json
 - 2026-12-18 — **parked** `BuildSpeed`: verify-only: its Spine versions live in .github/workflows/build.yml env (COMPILER/VALIDATION/CORE_JVM/CORE_JVM_COMPILER_VERSION), which the buildSrc pin step cannot edit; copyright commit 109fb5d kept on its wave branch for a hand-made PR once all four publish 2.0.0-M1
 - 2026-12-18 — **parked** `gcloud-jvm`: Base 5973d35 emulates sub-microsecond nanos in Time.currentTime(); Datastore columns store microseconds, so DsRecordStorageTest.testPersistColumns fails and timestamp-column filters may miss records — needs a design decision
 - 2026-12-18 — **parked** `core-jvm`: held for core-jvm#1829 (inclusive catch-up start; Base M1 sub-µs nanos make catch-up skip events on Datastore) — merge master in, rebuild, rerun pre-pr
+- 2026-12-21 — resumed `core-jvm`.
+- 2026-12-21 — **parked** `jdbc-storage`: deferred: timestamp-column issues (core-jvm#1829 dropped) — stays on snapshots until settled; continue the wave over it then
+- 2026-12-21 — **parked** `gcloud-jvm`: deferred: timestamp-column issues (Base 5973d35 sub-µs nanos vs Datastore micros; core-jvm#1829 dropped) — stays on snapshots until settled; continue the wave over it then; ToolBase forces uncommitted in summit's checkout
