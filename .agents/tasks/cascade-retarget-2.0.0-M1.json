@@ -98,12 +98,12 @@
       },
       "adapt_rounds": 0,
       "built": {
-        "head": "76b37b505c09911a6540d4744022e7eaa925e643",
-        "at": "2026-12-18T21:28:21Z"
+        "head": "26845f55706cf86098158c1ebbd4731d5f6b1249",
+        "at": "2026-12-21T16:15:43Z"
       },
       "pr": {
         "url": "https://github.com/SpineEventEngine/logging/pull/156",
-        "head": "76b37b505c09911a6540d4744022e7eaa925e643"
+        "head": "26845f55706cf86098158c1ebbd4731d5f6b1249"
       },
       "parked": null
     },
@@ -117,15 +117,15 @@
         "group_path": "io/spine/tools",
         "artifact": "base-testlib"
       },
-      "state": "bumped",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "logging": "2.0.0-M1"
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "ffbffe36a4dfdaabd787303dfa54df5dddb77286",
-        "at": "2026-12-18T20:09:19Z"
+        "head": "07065e6bd1624d321f0569a39fcdcf70ccf83bb5",
+        "at": "2026-12-18T21:39:00Z"
       },
       "pr": null,
       "parked": null
@@ -140,7 +140,7 @@
         "group_path": "io/spine/tools",
         "artifact": "dokka-extensions"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1"
@@ -168,7 +168,7 @@
         "group_path": "io/spine/tools",
         "artifact": "jvm-tools"
       },
-      "state": "published-local",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -196,7 +196,7 @@
         "group_path": "io/spine/tools",
         "artifact": "prototap-gradle-plugin"
       },
-      "state": "published-local",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -227,7 +227,7 @@
         "group_path": "io/spine/tools",
         "artifact": "compiler-jvm"
       },
-      "state": "published-local",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -261,7 +261,7 @@
         "group_path": "io/spine/tools",
         "artifact": "validation-java"
       },
-      "state": "published-local",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -297,7 +297,7 @@
         "group_path": "io/spine/tools",
         "artifact": "core-jvm-gradle-plugin"
       },
-      "state": "bumped",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -311,8 +311,8 @@
       },
       "adapt_rounds": 2,
       "built": {
-        "head": "dfaf759c45fa44fc8b999121b62e602f20647ecf",
-        "at": "2026-12-18T20:49:12Z"
+        "head": "c7fb248968beaa5245c4364600059bcd64be0d0a",
+        "at": "2026-12-18T21:35:56Z"
       },
       "pr": null,
       "parked": null
@@ -331,7 +331,7 @@
         "group_path": "io/spine",
         "artifact": "spine-base-types"
       },
-      "state": "bumped",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -342,8 +342,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "bb62870b2eb18961a9096d9a6018303c5b1bb051",
-        "at": "2026-12-18T20:50:42Z"
+        "head": "91b5aee7ab6cbceca6c8edc0921e9bee619d76c5",
+        "at": "2026-12-18T21:36:02Z"
       },
       "pr": null,
       "parked": null
@@ -361,7 +361,7 @@
         "group_path": "io/spine",
         "artifact": "spine-change"
       },
-      "state": "bumped",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -371,8 +371,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "ca2216b7018f563f723f8538be8fab2fe6f48299",
-        "at": "2026-12-18T20:51:56Z"
+        "head": "7b97dfe731b0e352fe403460f54aa080735105d8",
+        "at": "2026-12-18T21:36:07Z"
       },
       "pr": null,
       "parked": null
@@ -394,7 +394,7 @@
         "group_path": "io/spine",
         "artifact": "spine-time"
       },
-      "state": "published-local",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -429,7 +429,7 @@
         "group_path": "io/spine",
         "artifact": "spine-money"
       },
-      "state": "published-local",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -466,7 +466,7 @@
         "group_path": "io/spine",
         "artifact": "spine-core"
       },
-      "state": "published-local",
+      "state": "parked",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -486,7 +486,7 @@
         "at": "2026-12-18T21:06:11Z"
       },
       "pr": null,
-      "parked": null
+      "parked": "held for core-jvm#1829 (inclusive catch-up start; Base M1 sub-µs nanos make catch-up skip events on Datastore) — merge master in, rebuild, rerun pre-pr"
     },
     "jdbc-storage": {
       "upstreams": [
@@ -501,7 +501,7 @@
         "group_path": "io/spine",
         "artifact": "spine-rdbms"
       },
-      "state": "bumped",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
@@ -511,8 +511,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "4635979505166243cd9023bf139eb439a72a1df6",
-        "at": "2026-12-18T21:09:05Z"
+        "head": "3ebcdd8d722665183bc2e8685954c42c0de580e0",
+        "at": "2026-12-18T21:40:22Z"
       },
       "pr": null,
       "parked": null
@@ -567,7 +567,7 @@
         "group_path": "io/spine/delivery",
         "artifact": "spine-delivery-server"
       },
-      "state": "published-local",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
@@ -580,8 +580,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "a66efddc65eb266208868bba4614df25849a04e5",
-        "at": "2026-12-18T21:25:44Z"
+        "head": "d63054118e5f6aea7108f4f54c1c0d54571c19ee",
+        "at": "2026-12-18T21:51:28Z"
       },
       "pr": null,
       "parked": null
