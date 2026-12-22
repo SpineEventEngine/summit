@@ -171,7 +171,7 @@
         "group_path": "io/spine/tools",
         "artifact": "jvm-tools"
       },
-      "state": "pr-ready",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -184,8 +184,9 @@
         "at": "2026-12-18T20:12:04Z"
       },
       "pr": {
-        "url": "https://github.com/SpineEventEngine/tool-base/pull/209",
-        "head": "ffdbd6387ab1a9cba5d99b3a5eaadbe6e05de044"
+        "url": "https://github.com/SpineEventEngine/tool-base/pull/210",
+        "head": "ffdbd6387ab1a9cba5d99b3a5eaadbe6e05de044",
+        "note": "M1 first published by #209 (merge 57f51c25), Plugin Portal upload failed; #210 removed it and republished M1 from merge 688a79ab"
       },
       "parked": null
     },
@@ -215,7 +216,10 @@
         "head": "8d7028687690cdb672c8ec9dc52d6203a684c7e4",
         "at": "2026-12-18T20:13:12Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/ProtoTap/pull/26",
+        "head": "8d7028687690cdb672c8ec9dc52d6203a684c7e4"
+      },
       "parked": null
     },
     "compiler": {
@@ -472,7 +476,7 @@
         "group_path": "io/spine",
         "artifact": "spine-core"
       },
-      "state": "pr-ready",
+      "state": "parked",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -492,7 +496,7 @@
         "at": "2026-12-18T21:06:11Z"
       },
       "pr": null,
-      "parked": null
+      "parked": "held: waits until the timestamp-column issues are fixed and the PRs in gcloud-jvm/jdbc-storage are resolved; core-jvm may need updates too (core-jvm#1829 will not merge)"
     },
     "jdbc-storage": {
       "upstreams": [
