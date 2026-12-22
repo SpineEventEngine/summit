@@ -274,7 +274,7 @@
         "group_path": "io/spine/tools",
         "artifact": "validation-java"
       },
-      "state": "bumped",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -287,8 +287,9 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "cb8dd65b046b9fb98023fba1ad7e11d370efd6ef",
-        "at": "2026-12-22T17:19:01Z"
+        "head": "6aa1e00b984bed16747c433e7619515905eb73ab",
+        "at": "2026-12-22T18:08:07Z",
+        "note": "built by CI on validation#350 (all 11 checks green); the local ./cascade build ran at 0707335574, and the commits since add only copyright headers and a workflow step"
       },
       "pr": {
         "url": "https://github.com/SpineEventEngine/validation/pull/350",
@@ -327,10 +328,13 @@
       },
       "adapt_rounds": 2,
       "built": {
-        "head": "c7fb248968beaa5245c4364600059bcd64be0d0a",
-        "at": "2026-12-18T21:35:56Z"
+        "head": "6036433b9d0f7dd7954a65eb972fb869466c4393",
+        "at": "2026-12-22T18:48:56Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/core-jvm-compiler/pull/157",
+        "head": "6036433b9d0f7dd7954a65eb972fb869466c4393"
+      },
       "parked": null
     },
     "base-types": {
@@ -358,8 +362,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "91b5aee7ab6cbceca6c8edc0921e9bee619d76c5",
-        "at": "2026-12-18T21:36:02Z"
+        "head": "208920a2311e0eafd6f4d6260ddc7480b02147f5",
+        "at": "2026-12-22T17:52:11Z"
       },
       "pr": null,
       "parked": null
@@ -387,8 +391,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "7b97dfe731b0e352fe403460f54aa080735105d8",
-        "at": "2026-12-18T21:36:07Z"
+        "head": "8af69b5f934c11db3c160c8b082b2422231fbbf0",
+        "at": "2026-12-22T17:52:34Z"
       },
       "pr": null,
       "parked": null
@@ -424,8 +428,8 @@
       },
       "adapt_rounds": 0,
       "built": {
-        "head": "929486d2482e05cdfe3fe54932fb0bb185d12fed",
-        "at": "2026-12-18T20:53:49Z"
+        "head": "b73b20a0aac1695e86d93f88335bb2f401ca78a8",
+        "at": "2026-12-22T17:53:46Z"
       },
       "pr": null,
       "parked": null
@@ -457,8 +461,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "fb10c36cb33fb4146bf2c64c375448693cba7255",
-        "at": "2026-12-18T20:55:14Z"
+        "head": "11c6961901038f4d7bb25edf8b2871882c8f15e2",
+        "at": "2026-12-22T17:54:05Z"
       },
       "pr": null,
       "parked": null
@@ -482,7 +486,7 @@
         "group_path": "io/spine",
         "artifact": "spine-core"
       },
-      "state": "published-local",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -498,8 +502,8 @@
       },
       "adapt_rounds": 0,
       "built": {
-        "head": "27ff07165de0d8337bcff86831ea4e245fbde71a",
-        "at": "2026-12-22T17:16:30Z"
+        "head": "b7d956225ca8051a4ce99592ac2271999bed2d86",
+        "at": "2026-12-22T17:54:34Z"
       },
       "pr": null,
       "parked": null
@@ -517,7 +521,7 @@
         "group_path": "io/spine",
         "artifact": "spine-rdbms"
       },
-      "state": "parked",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
@@ -525,13 +529,13 @@
         "core-jvm-compiler": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 1,
+      "adapt_rounds": 0,
       "built": {
-        "head": "3ebcdd8d722665183bc2e8685954c42c0de580e0",
-        "at": "2026-12-18T21:40:22Z"
+        "head": "348193bf6f220dc90eab99144628a365af0fbcc1",
+        "at": "2026-12-22T18:31:15Z"
       },
       "pr": null,
-      "parked": "deferred: timestamp-column issues (core-jvm#1829 dropped) — stays on snapshots until settled; continue the wave over it then"
+      "parked": null
     },
     "gcloud-jvm": {
       "upstreams": [
@@ -550,7 +554,7 @@
         "group_path": "io/spine/gcloud",
         "artifact": "spine-datastore"
       },
-      "state": "parked",
+      "state": "pr-ready",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -562,10 +566,13 @@
         "testlib": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 1,
-      "built": null,
+      "adapt_rounds": 0,
+      "built": {
+        "head": "532b7fb8a0f590a21a7d99ed0fe1334fbb1ba0de",
+        "at": "2026-12-22T18:49:03Z"
+      },
       "pr": null,
-      "parked": "deferred: timestamp-column issues (Base 5973d35 sub-µs nanos vs Datastore micros; core-jvm#1829 dropped) — stays on snapshots until settled; continue the wave over it then; ToolBase forces uncommitted in summit's checkout"
+      "parked": null
     },
     "delivery": {
       "upstreams": [
@@ -596,8 +603,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "d63054118e5f6aea7108f4f54c1c0d54571c19ee",
-        "at": "2026-12-18T21:51:28Z"
+        "head": "591f254de5d9942396f08cff6ae03664dd09d3f3",
+        "at": "2026-12-22T18:05:18Z"
       },
       "pr": null,
       "parked": null
