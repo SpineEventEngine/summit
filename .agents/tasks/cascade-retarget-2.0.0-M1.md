@@ -42,3 +42,4 @@ Machine state: [`cascade-retarget-2.0.0-M1.json`](cascade-retarget-2.0.0-M1.json
 - 2026-12-21 — **parked** `jdbc-storage`: deferred: timestamp-column issues (core-jvm#1829 dropped) — stays on snapshots until settled; continue the wave over it then
 - 2026-12-21 — **parked** `gcloud-jvm`: deferred: timestamp-column issues (Base 5973d35 sub-µs nanos vs Datastore micros; core-jvm#1829 dropped) — stays on snapshots until settled; continue the wave over it then; ToolBase forces uncommitted in summit's checkout
 - 2026-12-21 — **parked** `core-jvm`: held: waits until the timestamp-column issues are fixed and the PRs in gcloud-jvm/jdbc-storage are resolved; core-jvm may need updates too (core-jvm#1829 will not merge)
+- 2026-12-22 — resumed `core-jvm`.
