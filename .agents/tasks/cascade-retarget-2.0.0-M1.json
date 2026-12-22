@@ -203,7 +203,7 @@
         "group_path": "io/spine/tools",
         "artifact": "prototap-gradle-plugin"
       },
-      "state": "pr-ready",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -252,7 +252,10 @@
         "head": "f813521418cb233d26b0130922d3ba49704da1c5",
         "at": "2026-12-18T20:18:49Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/compiler/pull/118",
+        "head": "f813521418cb233d26b0130922d3ba49704da1c5"
+      },
       "parked": null
     },
     "validation": {
