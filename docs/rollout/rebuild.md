@@ -112,10 +112,16 @@ and execute what it prints, in order:
 - `PREP:<repo>` → `./cascade prep <repo>` — branch, `./config/pull` (own commit),
   pin deltas (own commit), version bump/assignment (own commit). Exit 3 routes
   to `bump-version` (deprecated `by extra(...)`, non-snapshot lines).
-- `BUILD:<repo>` → `./cascade build <repo>` — version self-gate, clean build +
-  Dokka, mavenLocal publication, dependency-reports commit. Exit 3 routes to the
-  `cascade-adapt` skill (mechanical fixes committed; semantic breakage parks the
-  repo — three adapt→rebuild rounds, then auto-park). Exit 5 = throttling halt.
+- `BUILD:<repo>` → `./cascade build <repo>` — version self-gate, build-script
+  Base gate, clean build + Dokka, mavenLocal publication, dependency-reports
+  commit. Exit 3 routes to the `cascade-adapt` skill (mechanical fixes
+  committed; semantic breakage parks the repo — three adapt→rebuild rounds,
+  then auto-park). Exit 5 = throttling halt. The build-script Base gate stops
+  the build when `Base.versionForBuildScript` differs from `Base.version` and
+  the repo's build reads it: the pin step moves only `version`, and which Base
+  a build script needs depends on the tools it runs. `cascade-adapt` records
+  the choice with `./cascade buildscript-base <repo> follow` (rewrite and
+  commit the pin) or `keep --reason "..."`, which uses no adapt round.
 - `PREPR:<repo>` → run the `pre-pr` skill inside the repo (writes the sentinel).
 - `SHIP:<repo>` → `./cascade ship <repo>` — sentinel gate, upstream-published
   gate (the upstream has not re-bumped since this repo pinned it, the registry

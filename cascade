@@ -1606,6 +1606,51 @@ cmd_prep() {
 }
 
 # ---------------------------------------------------------------------------
+# The build script's Base
+#
+# `Base.versionForBuildScript` pins the Base that goes on a build-script
+# classpath (`Base.libForBuildScript`), apart from the `Base.version` the code
+# compiles against. The pin step moves only `version`, and `./config/pull`
+# resets the pins it copies, so the two drift apart. Whether the build script
+# should follow is a judgement: its Base must suit the tools the build script
+# runs. `compiler` runs its dogfooding Compiler, built against an older Base,
+# while `core-jvm-compiler` runs the wave's own Compiler. So `build` does not
+# guess: when a repo's own build reads the build-script pin and it differs
+# from `Base.version`, it exits 3 until the choice is recorded with
+# `./cascade buildscript-base <repo> follow|keep`.
+# ---------------------------------------------------------------------------
+
+BASE_PIN_FILE='buildSrc/src/main/kotlin/io/spine/dependency/local/Base.kt'
+
+# Files of the repo's own build that read the build-script pin of Base. The
+# definitions in `Base.kt` and in config's `DependencyResolution.kt` do not
+# count; a call of `forceBaseInProtoTasks()` does. Never fails: a no-match
+# `git grep` exits 1.
+buildscript_base_readers() { # (cwd: the repo)
+    git grep -lE '[Bb]ase\.(lib|annotations)ForBuildScript|versionForBuildScript|forceBaseInProtoTasks\(\)' \
+        -- '*.kt' '*.kts' ":!$BASE_PIN_FILE" ':!buildSrc/src/main/kotlin/DependencyResolution.kt' \
+        || true
+}
+
+check_buildscript_base() { # <wave> <repo>  (cwd: the repo)
+    local wave="$1" repo="$2" v vb readers kept
+    [ -f "$BASE_PIN_FILE" ] || return 0
+    v="$(read_pin_constant "$BASE_PIN_FILE" version)"
+    vb="$(read_pin_constant "$BASE_PIN_FILE" versionForBuildScript)"
+    { [ -n "$vb" ] && [ "$vb" != "$v" ]; } || return 0
+    readers="$(buildscript_base_readers)"
+    [ -n "$readers" ] || return 0
+    kept="$(mget "$wave" --arg r "$repo" '.repos[$r].buildscript_base.kept // empty')"
+    [ "$kept" = "$vb" ] && return 0
+    warn "$repo: Base.versionForBuildScript is $vb, Base.version is $v, and the build reads the build-script pin in:"
+    while IFS= read -r f; do warn "    $f"; done <<<"$readers"
+    warn "Decide which Base the build script's tools need (cascade-adapt), then run one of:"
+    warn "    ./cascade buildscript-base $repo follow    # move it to $v: the build script runs the wave's tools"
+    warn "    ./cascade buildscript-base $repo keep --reason \"...\"    # keep $vb: e.g. a dogfooding tool built against it"
+    exit 3
+}
+
+# ---------------------------------------------------------------------------
 # build — sequential gradle build + mavenLocal publication
 # ---------------------------------------------------------------------------
 
@@ -1625,6 +1670,7 @@ cmd_build() {
         VERSION_BUMPED_BASE="origin/$BASE" .agents/skills/version-bumped/scripts/version-bumped.sh \
             || { warn "version-bumped gate failed — run: ./cascade prep $repo"; exit 3; }
     fi
+    check_buildscript_base "$wave" "$repo"
 
     local logf; logf="$(git rev-parse --absolute-git-dir)/cascade-build.log"
     local rounds; rounds="$(mget "$wave" --arg r "$repo" '.repos[$r].adapt_rounds // 0')"
@@ -1843,6 +1889,53 @@ cmd_resume() {
     note "$repo resumed"
 }
 
+# Records the choice `build` asks for when the build script's Base differs from
+# `Base.version` (see "The build script's Base"). `follow` moves the pin and
+# commits it; `keep` records the current value as intended, so a later pull
+# that changes it asks again.
+cmd_buildscript_base() {
+    local usage="usage: cascade buildscript-base <repo> follow | keep --reason \"...\""
+    local repo="${1:?$usage}" choice="${2:-}" reason="" wave branch v vb
+    [ "${3:-}" = "--reason" ] && reason="${4:-}"
+    wave="$(active_wave)"
+    require_submodule "$repo"
+    branch="$(mget "$wave" .branch)"
+    cd "$SUMMIT/$repo"
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "$branch" ] || die "$repo is not on $branch — run: ./cascade prep $repo"
+    [ -f "$BASE_PIN_FILE" ] || die "$repo has no $BASE_PIN_FILE"
+    v="$(read_pin_constant "$BASE_PIN_FILE" version)"
+    vb="$(read_pin_constant "$BASE_PIN_FILE" versionForBuildScript)"
+    [ -n "$vb" ] || die "$repo declares no Base.versionForBuildScript"
+    case "$choice" in
+        follow)
+            if [ "$vb" = "$v" ]; then
+                note "$repo: Base.versionForBuildScript is already $v"
+                return 0
+            fi
+            [ -z "$(git status --porcelain -- "$BASE_PIN_FILE")" ] \
+                || die "$repo: $BASE_PIN_FILE has uncommitted changes — commit or revert them first"
+            write_pin_constant "$BASE_PIN_FILE" versionForBuildScript "$vb" "$v"
+            [ "$(read_pin_constant "$BASE_PIN_FILE" versionForBuildScript)" = "$v" ] \
+                || { git checkout -- "$BASE_PIN_FILE"; die "rewriting Base.versionForBuildScript failed in $repo — fix by hand"; }
+            git add -- "$BASE_PIN_FILE"
+            git commit -q -m "Pin the build script's Base to \`$v\`" -- "$BASE_PIN_FILE"
+            mset "$wave" '.repos[$r].buildscript_base = null' --arg r "$repo"
+            printf -- '- %s — `%s`: `Base.versionForBuildScript` %s -> %s, following `Base.version`.\n' \
+                "$(date +%F)" "$repo" "$vb" "$v" >> "$TASKS_DIR/$wave.md"
+            note "$repo: Base.versionForBuildScript $vb -> $v. Next: ./cascade build $repo"
+            ;;
+        keep)
+            [ -n "$reason" ] || die "a --reason is mandatory for keep"
+            mset "$wave" '.repos[$r].buildscript_base = {kept: $k, reason: $why}' \
+                --arg r "$repo" --arg k "$vb" --arg why "$reason"
+            printf -- '- %s — `%s`: kept `Base.versionForBuildScript` %s (`Base.version` %s): %s\n' \
+                "$(date +%F)" "$repo" "$vb" "$v" "$reason" >> "$TASKS_DIR/$wave.md"
+            note "$repo: keeping Base.versionForBuildScript $vb. Next: ./cascade build $repo"
+            ;;
+        *) die "$usage" ;;
+    esac
+}
+
 # ---------------------------------------------------------------------------
 # await — background watcher: exit 0 the moment the action set changes
 # ---------------------------------------------------------------------------
@@ -1988,6 +2081,7 @@ case "$CMD" in
     refresh) cmd_refresh "$@" ;;
     park)    cmd_park "$@" ;;
     resume)  cmd_resume "$@" ;;
+    buildscript-base) cmd_buildscript_base "$@" ;;
     await)   cmd_await "$@" ;;
     close)   cmd_close "$@" ;;
     *) cat <<EOF
@@ -1997,6 +2091,7 @@ wave:      graph [--check] | plan --kind <k> [...] | status | next [--json]
            await [--timeout-min N] | close [--ship]
 per repo:  prep <repo> | build <repo> | ship <repo> | refresh <repo>
            park <repo> --reason "..." | resume <repo>
+           buildscript-base <repo> follow | keep --reason "..."
 
 See docs/rollout/rebuild.md for the playbook and docs/dependency-graph.md
 for the build-order contract.
