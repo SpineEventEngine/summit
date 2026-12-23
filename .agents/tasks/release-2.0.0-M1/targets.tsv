@@ -1,0 +1,9 @@
+base-libraries	96bd74848cb33784518f3b13ae82733ab0288e59	io.spine:spine-base
+reflect	9d729847aa94201304982da407c76625cdadb358	io.spine:spine-reflect
+logging	1ba2a8da8510d3d26ee70941c02122b40c1d95dc	io.spine:spine-logging
+testlib	8ee07d6f5b7c7a355c3dc613e8973586545b109f	io.spine.tools:base-testlib
+dokka-tools	703e73b21788c5dd92858a591d69bafbc0b67848	io.spine.tools:dokka-extensions
+tool-base	688a79ab0b12da7a15a978b586f03ab4b2e4fb46	io.spine.tools:jvm-tools
+ProtoTap	e080e5656438c0f381d15c465a29b643afc834ca	io.spine.tools:prototap-gradle-plugin
+compiler	2c411dc14ea1106880c953a8bceef3051c386c34	io.spine.tools:compiler-jvm
+validation	f96281b288ecc6c6062b863fb0f696bea923915f	io.spine.tools:validation-java
