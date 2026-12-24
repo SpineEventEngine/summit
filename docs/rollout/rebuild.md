@@ -87,9 +87,14 @@ project-owned source header from the `CodeMatters Open-Source` IDEA profile,
 using the year `plan` recorded, in a commit `Update copyright headers`. A
 repository whose default profile is still `TeamDev Open-Source` is switched to
 `CodeMatters Open-Source` first. Any other default profile stops `prep` with
-exit 3, because choosing a different notice is a human decision. The header
-change to `version.gradle.kts` is committed by the version step instead, which
-keeps that file's last commit subject a version subject:
+exit 3, because choosing a different notice is a human decision. A file in
+which the updater would drop another holder's copyright notice is left out of
+the edit and named in the commit message; when no other file changes, the
+commit is empty and still records the edit. `prep` stops before the edit when
+the tree has uncommitted changes other than a pin fixed by hand or
+`version.gradle.kts`, which the edit would take into its commit or lose. The
+header change to `version.gradle.kts` is committed by the version step instead,
+which keeps that file's last commit subject a version subject:
 
 ```bash
 ./cascade plan --kind retarget --target 2.0.0-M1 --edit copyright

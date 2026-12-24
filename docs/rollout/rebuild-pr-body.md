@@ -16,7 +16,9 @@ version pinned here was verified present in the public registry.
   into the version commit). The commit also adds the profile file when the
   repository lacked it, and switches the default in
   `.idea/copyright/profiles_settings.xml` when it was still
-  `TeamDev Open-Source`.
+  `TeamDev Open-Source`. A file in which the updater would drop another
+  holder's notice is left out and named in the commit message, so the commit
+  can be empty.
 - **Update local dependency pins** — `io.spine.dependency.local` constants
   advanced to the wave's upstream versions (may appear twice after a drift
   refresh).
