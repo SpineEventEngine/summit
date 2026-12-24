@@ -30,13 +30,14 @@ does against the SDK repositories above.
 
 ### Foundation & utilities
 
-| Submodule                          | Role                                                              |
-|------------------------------------|-------------------------------------------------------------------|
-| [`annotations`][annotations]       | Annotations for marking the API of Spine SDK and its users        |
-| [`base-libraries`][base-libraries] | The framework's base types and utilities                          |
-| [`reflect`][reflect]               | Utilities for working with reflection in Java and Kotlin projects |
-| [`logging`][logging]               | Fluent logging API for Kotlin projects                            |
-| [`testlib`][testlib]               | Testing utilities for Spine SDK development and users             |
+| Submodule                                  | Role                                                              |
+|--------------------------------------------|-------------------------------------------------------------------|
+| [`annotations`][annotations]               | Annotations for marking the API of Spine SDK and its users        |
+| [`base-libraries`][base-libraries]         | The framework's base types and utilities                          |
+| [`reflect`][reflect]                       | Utilities for working with reflection in Java and Kotlin projects |
+| [`logging`][logging]                       | Fluent logging API for Kotlin projects                            |
+| [`testlib`][testlib]                       | Testing utilities for Spine SDK development and users             |
+| [`validation-runtime`][validation-runtime] | Runtime library used by the generated validation code             |
 
 ### Domain & value types
 
@@ -49,13 +50,13 @@ does against the SDK repositories above.
 
 ### Compiler & code generation
 
-| Submodule                                | Role                                                               |
-|------------------------------------------|--------------------------------------------------------------------|
-| [`compiler`][compiler]                   | The Spine Compiler — extendable Protobuf compilation               |
-| [`tool-base`][tool-base]                 | Common code for development tools                                  |
-| [`ProtoTap`][ProtoTap]                   | Utilities for tapping `protoc` output                              |
-| [`validation`][validation]               | Library and Compiler plugins for generating custom validation code |
-| [`core-jvm-compiler`][core-jvm-compiler] | Plugins of the CoreJvm library for the Spine Compiler              |
+| Submodule                                    | Role                                                    |
+|----------------------------------------------|---------------------------------------------------------|
+| [`compiler`][compiler]                       | The Spine Compiler — extendable Protobuf compilation    |
+| [`tool-base`][tool-base]                     | Common code for development tools                       |
+| [`ProtoTap`][ProtoTap]                       | Utilities for tapping `protoc` output                   |
+| [`validation-compiler`][validation-compiler] | Compiler plugins for generating custom validation code  |
+| [`core-jvm-compiler`][core-jvm-compiler]     | Plugins of the CoreJvm library for the Spine Compiler   |
 
 ### Framework core
 
@@ -125,7 +126,8 @@ available skills are described in [`AGENTS.md`](AGENTS.md).
 [compiler]: https://github.com/SpineEventEngine/compiler
 [tool-base]: https://github.com/SpineEventEngine/tool-base
 [ProtoTap]: https://github.com/SpineEventEngine/ProtoTap
-[validation]: https://github.com/SpineEventEngine/validation
+[validation-compiler]: https://github.com/SpineEventEngine/validation-compiler
+[validation-runtime]: https://github.com/SpineEventEngine/validation-runtime
 [core-jvm-compiler]: https://github.com/SpineEventEngine/core-jvm-compiler
 [core-jvm]: https://github.com/SpineEventEngine/core-jvm
 [jdbc-storage]: https://github.com/SpineEventEngine/jdbc-storage
