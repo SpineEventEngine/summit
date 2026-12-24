@@ -352,7 +352,7 @@
         "group_path": "io/spine",
         "artifact": "spine-base-types"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -385,7 +385,7 @@
         "group_path": "io/spine",
         "artifact": "spine-change"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -421,7 +421,7 @@
         "group_path": "io/spine",
         "artifact": "spine-time"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -459,7 +459,7 @@
         "group_path": "io/spine",
         "artifact": "spine-money"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -499,7 +499,7 @@
         "group_path": "io/spine",
         "artifact": "spine-core"
       },
-      "state": "pr-ready",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -515,10 +515,13 @@
       },
       "adapt_rounds": 0,
       "built": {
-        "head": "751adb795d6a4b621c2f6078e4e6e444cb0f9c96",
-        "at": "2026-12-23T19:45:02Z"
+        "head": "1a978e13069529550022d750e0b21ed59fc3f50c",
+        "at": "2026-12-24T15:44:04Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/core-jvm/pull/1835",
+        "head": "1a978e13069529550022d750e0b21ed59fc3f50c"
+      },
       "parked": null
     },
     "jdbc-storage": {
@@ -534,7 +537,7 @@
         "group_path": "io/spine",
         "artifact": "spine-rdbms"
       },
-      "state": "pr-ready",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
@@ -542,12 +545,15 @@
         "core-jvm-compiler": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 0,
+      "adapt_rounds": 1,
       "built": {
-        "head": "348193bf6f220dc90eab99144628a365af0fbcc1",
-        "at": "2026-12-22T18:31:15Z"
+        "head": "4f29f09c700c62e4e142e6944a04ae4a8cc85556",
+        "at": "2026-12-24T17:31:52Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/jdbc-storage/pull/190",
+        "head": "4f29f09c700c62e4e142e6944a04ae4a8cc85556"
+      },
       "parked": null
     },
     "gcloud-jvm": {
@@ -567,7 +573,7 @@
         "group_path": "io/spine/gcloud",
         "artifact": "spine-datastore"
       },
-      "state": "pr-ready",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -579,12 +585,15 @@
         "testlib": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 0,
+      "adapt_rounds": 2,
       "built": {
-        "head": "532b7fb8a0f590a21a7d99ed0fe1334fbb1ba0de",
-        "at": "2026-12-22T18:49:03Z"
+        "head": "d130ba3b393066f1fbc40c45095521687d621b8c",
+        "at": "2026-12-24T17:32:01Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/gcloud-jvm/pull/216",
+        "head": "d130ba3b393066f1fbc40c45095521687d621b8c"
+      },
       "parked": null
     },
     "delivery": {
@@ -603,7 +612,7 @@
         "group_path": "io/spine/delivery",
         "artifact": "spine-delivery-server"
       },
-      "state": "pr-ready",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
@@ -614,12 +623,15 @@
         "time": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 1,
+      "adapt_rounds": 3,
       "built": {
-        "head": "591f254de5d9942396f08cff6ae03664dd09d3f3",
-        "at": "2026-12-22T18:05:18Z"
+        "head": "bf14467f49cbdb0ffb58e86a150494d422e672a1",
+        "at": "2026-12-24T17:32:29Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/delivery/pull/91",
+        "head": "bf14467f49cbdb0ffb58e86a150494d422e672a1"
+      },
       "parked": null
     },
     "BuildSpeed": {
@@ -642,5 +654,5 @@
     }
   },
   "excluded": {},
-  "closing_pr": null
+  "closing_pr": "https://github.com/SpineEventEngine/config/pull/873"
 }

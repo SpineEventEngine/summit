@@ -1668,9 +1668,16 @@ COPYRIGHT_PROFILE="CodeMatters Open-Source"
 COPYRIGHT_PROFILE_FILE=".idea/copyright/CodeMatters_Open_Source.xml"
 COPYRIGHT_SETTINGS=".idea/copyright/profiles_settings.xml"
 COPYRIGHT_SCRIPT="$SUMMIT/.agents/skills/update-copyright/scripts/update_copyright.py"
+# The files that the steps after the edit commit, which may already carry
+# changes when the edit runs: the pins a human fixes after an exit 3, and
+# `version.gradle.kts`, whose header the edit refreshes for the version step.
+EDIT_LATER_RE='^(version\.gradle\.kts|buildSrc/src/main/kotlin/io/spine/dependency/local/.*)$'
 
 copyright_default() { # <dir> -> the default copyright profile (empty if none)
-    sed -n 's/.*<settings default="\([^"]*\)".*/\1/p' "$1/$COPYRIGHT_SETTINGS" 2>/dev/null | head -n1
+    # A missing settings file means no default: under `pipefail`, the failing
+    # `sed` would otherwise stop the caller before it can ask a human.
+    { sed -n 's/.*<settings default="\([^"]*\)".*/\1/p' "$1/$COPYRIGHT_SETTINGS" 2>/dev/null || true; } \
+        | head -n1
 }
 
 # Whether the repo carries the wave's edit: by its commit, or — when the edit
@@ -1700,34 +1707,90 @@ apply_edit() { # <wave> <repo>  (cwd: the repo, on the wave branch)
         note "copyright headers already updated on this branch — skipping"
         return 0
     fi
-    [ -f "$COPYRIGHT_PROFILE_FILE" ] \
-        || git -C "$SUMMIT/config" show "origin/$BASE:$COPYRIGHT_PROFILE_FILE" > "$COPYRIGHT_PROFILE_FILE" \
-        || die "cannot read $COPYRIGHT_PROFILE_FILE from config's origin/$BASE"
-    local def; def="$(copyright_default .)"
+    # The edit stages and commits whole files, and the guard below restores them
+    # whole, so a change already in one of them would go into the edit's commit
+    # or be lost. The pull step checks the tree only before its own commit, and
+    # a retry skips that check. A submodule's checkout is never staged here.
+    local pending
+    pending="$( { git diff --name-only --ignore-submodules=all
+                  git diff --name-only --cached --ignore-submodules=all
+                } | grep -vE "$EDIT_LATER_RE" | sort -u || true)"
+    if [ -n "$pending" ]; then
+        warn "$repo has uncommitted changes that the copyright edit could take or lose:"
+        printf '%s\n' "$pending" | sed 's/^/    /' >&2
+        die "commit or stash them, then: ./cascade prep $repo"
+    fi
+    # Through a temporary file: a failed `git show` must not leave an empty
+    # profile behind, which the next run would take for the real one.
+    local added_profile=0
+    if [ ! -f "$COPYRIGHT_PROFILE_FILE" ]; then
+        git -C "$SUMMIT/config" show "origin/$BASE:$COPYRIGHT_PROFILE_FILE" > "$COPYRIGHT_PROFILE_FILE.tmp" \
+            || { rm -f "$COPYRIGHT_PROFILE_FILE.tmp"
+                 die "cannot read $COPYRIGHT_PROFILE_FILE from config's origin/$BASE"; }
+        mv "$COPYRIGHT_PROFILE_FILE.tmp" "$COPYRIGHT_PROFILE_FILE"
+        added_profile=1
+    fi
+    local def switched=0; def="$(copyright_default .)"
     if [ "$def" = "TeamDev Open-Source" ]; then
         sed_inplace "s/\"TeamDev Open-Source\"/\"$COPYRIGHT_PROFILE\"/g" "$COPYRIGHT_SETTINGS"
+        switched=1
         note "$repo: default copyright profile '$def' -> '$COPYRIGHT_PROFILE'"
         def="$(copyright_default .)"
     fi
     if [ "$def" != "$COPYRIGHT_PROFILE" ]; then
-        git checkout -q -- .idea/copyright 2>/dev/null || true
+        # Undo only what this run changed: an untracked profile, or an
+        # uncommitted switch, would stop the next prep at its clean-tree check.
+        # Edits that were there before stay.
+        [ "$switched" = 0 ] || git checkout -q -- "$COPYRIGHT_SETTINGS"
+        [ "$added_profile" = 0 ] || rm -f "$COPYRIGHT_PROFILE_FILE"
         warn "$repo defaults to the copyright profile '${def:-<none>}' — choosing its notice is a human decision."
-        warn "Set $COPYRIGHT_SETTINGS (or --exclude the repo), then: ./cascade prep $repo"
+        warn "To use '$COPYRIGHT_PROFILE', make it the default in $COPYRIGHT_SETTINGS and commit that on the wave branch, then: ./cascade prep $repo"
+        warn "Or leave the repo out of the wave: ./cascade park $repo --reason \"<why>\""
         exit 3
     fi
     local out
     out="$(python3 "$COPYRIGHT_SCRIPT" --root . --year "$(mget "$wave" .edit.year)")" \
         || die "update-copyright failed in $repo"
     note "$repo: $(printf '%s\n' "$out" | sed -n 2p)"
-    # Stage exactly what the script and the profile switch changed: other dirt
-    # in the tree (a nested submodule's checkout) stays out of the commit.
-    { printf '%s\n' "$out" | tail -n +3 | grep -vx 'version.gradle.kts' || true
-      printf '%s\n' "$COPYRIGHT_SETTINGS" "$COPYRIGHT_PROFILE_FILE"
-    } | git add --pathspec-from-file=-
-    if git diff --cached --quiet; then
-        note "copyright headers already current in $repo — no edit commit"
+    # Stage exactly what the script and the profile switch changed, and commit
+    # only that: other dirt in the tree (a nested submodule's checkout, a pin
+    # fixed by hand) stays out of the commit.
+    local own p
+    local -a paths=()
+    own="$( { printf '%s\n' "$out" | tail -n +3
+              printf '%s\n' "$COPYRIGHT_SETTINGS" "$COPYRIGHT_PROFILE_FILE"
+            } | grep -vE "$EDIT_LATER_RE" || true)"
+    while IFS= read -r p; do
+        [ -z "$p" ] || paths+=("$p")
+    done <<<"$own"
+    git add -- "${paths[@]}"
+    # The updater re-stamps the profile's notice, and it may drop a notice of
+    # another holder that sits on its own line (`Copyright 2023, The Flogger
+    # Authors.` in `logging`). Leave such files out of the edit rather than
+    # commit the loss.
+    local dropped
+    dropped="$(git diff --cached -U0 -- "${paths[@]}" \
+        | awk '/^\+\+\+ b\// { file = substr($0, 7) }
+               /^-/ && !/^---/ && /Copyright/ && !/TeamDev|CodeMatters/ { print file }' \
+        | sort -u)"
+    local msg="$COPYRIGHT_SUBJECT"
+    if [ -n "$dropped" ]; then
+        printf '%s\n' "$dropped" | git restore --staged --worktree --pathspec-from-file=-
+        warn "$repo: left out of the copyright edit, because the updater would drop another holder's notice in:"
+        printf '%s\n' "$dropped" | sed 's/^/    /' >&2
+        msg="$msg
+
+Left out, because the updater would drop another holder's notice:
+$(printf '%s\n' "$dropped" | sed 's/^/    /')"
+    fi
+    if ! git diff --cached --quiet -- "${paths[@]}"; then
+        git commit -q --only -m "$msg" -- "${paths[@]}"
+    elif [ -n "$dropped" ]; then
+        # Nothing else to change: an empty commit records that the edit ran,
+        # since `edit_done`'s check would still see the files left out.
+        git commit -q --only --allow-empty -m "$msg"
     else
-        git commit -q -m "$COPYRIGHT_SUBJECT"
+        note "copyright headers already current in $repo — no edit commit"
     fi
 }
 
@@ -1813,13 +1876,15 @@ cmd_prep() {
     # moves the recorded pointers but not the checkouts (a false "working tree not
     # clean" error below), and an uninitialized `config` would be mistaken for a repo
     # that does not consume it. Edits inside a submodule survive the update and still
-    # stop the prep below.
+    # stop the prep below. `--checkout` overrides the `update = merge` that consumers
+    # set for `.agents/shared`: a merge would leave a checkout that is ahead of the
+    # recorded commit where it is, and the tree would still not be clean.
     local managed
     managed="$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null \
                | awk '{print $2}' | grep -xE 'config|\.agents/shared' || true)"
     if [ -n "$managed" ]; then
         # shellcheck disable=SC2086 # The two paths hold no spaces.
-        git submodule update --init --recursive --quiet -- $managed
+        git submodule update --init --recursive --checkout --quiet -- $managed
     fi
 
     # ./config/pull — commit only what it actually changed. A repo that does not
@@ -1935,18 +2000,16 @@ cmd_prep() {
 # ---------------------------------------------------------------------------
 
 BASE_PIN_FILE='buildSrc/src/main/kotlin/io/spine/dependency/local/Base.kt'
-ANNOTATIONS_PIN_FILE='buildSrc/src/main/kotlin/io/spine/dependency/local/Annotations.kt'
 
 # Files of the repo's own build that read the build-script pin of Base. The
 # definitions in `Base.kt` and in config's `DependencyResolution.kt` do not
-# count; a call of `forceBaseInProtoTasks()` does. Neither does `Annotations.kt`,
-# which declares its own `versionForBuildScript`, nor the deprecated
-# `Base.annotationsForBuildScript`, which reads that one. Never fails: a no-match
-# `git grep` exits 1.
+# count; a call of `forceBaseInProtoTasks()` does. The names must be qualified
+# with `Base.`: `Annotations.kt` declares its own `versionForBuildScript`, which
+# is not the Base pin, and the deprecated `Base.annotationsForBuildScript` reads
+# that one. Never fails: a no-match `git grep` exits 1.
 buildscript_base_readers() { # (cwd: the repo)
-    git grep -lE '[Bb]ase\.libForBuildScript|versionForBuildScript|forceBaseInProtoTasks\(\)' \
-        -- '*.kt' '*.kts' ":!$BASE_PIN_FILE" ":!$ANNOTATIONS_PIN_FILE" \
-           ':!buildSrc/src/main/kotlin/DependencyResolution.kt' \
+    git grep -lE '[Bb]ase\.(lib|version)ForBuildScript|forceBaseInProtoTasks\(\)' \
+        -- '*.kt' '*.kts' ":!$BASE_PIN_FILE" ':!buildSrc/src/main/kotlin/DependencyResolution.kt' \
         || true
 }
 
