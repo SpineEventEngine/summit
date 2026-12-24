@@ -163,8 +163,9 @@ and execute what it prints, in order:
   included, now provably published), exit 3 → `pre-pr` in config →
   `./cascade close --ship` opens the closing PR.
 
-Humans do exactly: review/merge PRs, resolve parks (`./cascade resume`), fix failed publishes,
-choose a copyright profile when `prep` stops on one, and acknowledge throttle halts. Everything else is the loop.
+Humans do exactly: review/merge PRs, resolve parks (`./cascade resume`), fix failed
+publishes, choose a copyright profile when `prep` stops on one, and acknowledge throttle
+halts. Everything else is the loop.
 
 ## 3. Drift
 
