@@ -65,8 +65,13 @@ versions themselves.
 
 Its only Spine dependency in production is `spine-base`. Its build uses two plugins of
 `tool-base` and does not need the Validation compiler. So it can be built right after
-`tool-base`. The Maven coordinates stay the same. This repeats the move of `annotations`
-out of `base-libraries`.
+`tool-base`. This repeats the move of `annotations` out of `base-libraries`, with one
+difference: the Maven coordinates change. config#872 renamed the module from
+`io.spine:spine-validation-jvm-runtime` to `io.spine:spine-validation-runtime`, which has
+a version line of its own (`Validation.runtimeVersion`). Gradle does not know that the
+new module replaces the old one. A build that still gets the old module through a
+dependency must substitute it with the new one or exclude it
+(`Validation.jvmRuntimeModule`), or both runtimes end up on its classpath.
 
 ### 3. The tool modules of `time` move to `core-jvm-compiler`
 
