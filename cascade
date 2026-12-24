@@ -1414,7 +1414,10 @@ COPYRIGHT_SETTINGS=".idea/copyright/profiles_settings.xml"
 COPYRIGHT_SCRIPT="$SUMMIT/.agents/skills/update-copyright/scripts/update_copyright.py"
 
 copyright_default() { # <dir> -> the default copyright profile (empty if none)
-    sed -n 's/.*<settings default="\([^"]*\)".*/\1/p' "$1/$COPYRIGHT_SETTINGS" 2>/dev/null | head -n1
+    # A missing settings file means no default: under `pipefail`, the failing
+    # `sed` would otherwise stop the caller before it can ask a human.
+    { sed -n 's/.*<settings default="\([^"]*\)".*/\1/p' "$1/$COPYRIGHT_SETTINGS" 2>/dev/null || true; } \
+        | head -n1
 }
 
 # Whether the repo carries the wave's edit: by its commit, or — when the edit
@@ -1454,16 +1457,18 @@ apply_edit() { # <wave> <repo>  (cwd: the repo, on the wave branch)
         mv "$COPYRIGHT_PROFILE_FILE.tmp" "$COPYRIGHT_PROFILE_FILE"
         added_profile=1
     fi
-    local def; def="$(copyright_default .)"
+    local def switched=0; def="$(copyright_default .)"
     if [ "$def" = "TeamDev Open-Source" ]; then
         sed_inplace "s/\"TeamDev Open-Source\"/\"$COPYRIGHT_PROFILE\"/g" "$COPYRIGHT_SETTINGS"
+        switched=1
         note "$repo: default copyright profile '$def' -> '$COPYRIGHT_PROFILE'"
         def="$(copyright_default .)"
     fi
     if [ "$def" != "$COPYRIGHT_PROFILE" ]; then
-        # Leave the tree as it was: an untracked profile, or an uncommitted
-        # edit, would stop the next prep at its clean-tree check.
-        git checkout -q -- .idea/copyright 2>/dev/null || true
+        # Undo only what this run changed: an untracked profile, or an
+        # uncommitted switch, would stop the next prep at its clean-tree check.
+        # Edits that were there before stay.
+        [ "$switched" = 0 ] || git checkout -q -- "$COPYRIGHT_SETTINGS"
         [ "$added_profile" = 0 ] || rm -f "$COPYRIGHT_PROFILE_FILE"
         warn "$repo defaults to the copyright profile '${def:-<none>}' — choosing its notice is a human decision."
         warn "To use '$COPYRIGHT_PROFILE', make it the default in $COPYRIGHT_SETTINGS and commit that on the wave branch, then: ./cascade prep $repo"
@@ -1479,6 +1484,20 @@ apply_edit() { # <wave> <repo>  (cwd: the repo, on the wave branch)
     { printf '%s\n' "$out" | tail -n +3 | grep -vx 'version.gradle.kts' || true
       printf '%s\n' "$COPYRIGHT_SETTINGS" "$COPYRIGHT_PROFILE_FILE"
     } | git add --pathspec-from-file=-
+    # The updater re-stamps the profile's notice, and it may drop a notice of
+    # another holder that sits on its own line (`Copyright 2023, The Flogger
+    # Authors.` in `logging`). Leave such files out of the edit rather than
+    # commit the loss.
+    local dropped
+    dropped="$(git diff --cached -U0 \
+        | awk '/^\+\+\+ b\// { file = substr($0, 7) }
+               /^-/ && !/^---/ && /Copyright/ && !/TeamDev|CodeMatters/ { print file }' \
+        | sort -u)"
+    if [ -n "$dropped" ]; then
+        printf '%s\n' "$dropped" | git restore --staged --worktree --pathspec-from-file=-
+        warn "$repo: left out of the copyright edit, because the updater would drop another holder's notice in:"
+        printf '%s\n' "$dropped" | sed 's/^/    /' >&2
+    fi
     if git diff --cached --quiet; then
         note "copyright headers already current in $repo — no edit commit"
     else
