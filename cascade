@@ -1466,7 +1466,7 @@ apply_edit() { # <wave> <repo>  (cwd: the repo, on the wave branch)
         git checkout -q -- .idea/copyright 2>/dev/null || true
         [ "$added_profile" = 0 ] || rm -f "$COPYRIGHT_PROFILE_FILE"
         warn "$repo defaults to the copyright profile '${def:-<none>}' — choosing its notice is a human decision."
-        warn "Set the default in $COPYRIGHT_SETTINGS and commit it on the wave branch, then: ./cascade prep $repo"
+        warn "To use '$COPYRIGHT_PROFILE', make it the default in $COPYRIGHT_SETTINGS and commit that on the wave branch, then: ./cascade prep $repo"
         warn "Or leave the repo out of the wave: ./cascade park $repo --reason \"<why>\""
         exit 3
     fi
