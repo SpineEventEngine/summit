@@ -352,7 +352,7 @@
         "group_path": "io/spine",
         "artifact": "spine-base-types"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -385,7 +385,7 @@
         "group_path": "io/spine",
         "artifact": "spine-change"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -421,7 +421,7 @@
         "group_path": "io/spine",
         "artifact": "spine-time"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -459,7 +459,7 @@
         "group_path": "io/spine",
         "artifact": "spine-money"
       },
-      "state": "pr-open",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -499,7 +499,7 @@
         "group_path": "io/spine",
         "artifact": "spine-core"
       },
-      "state": "pr-ready",
+      "state": "parked",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -519,7 +519,7 @@
         "at": "2026-12-23T19:45:02Z"
       },
       "pr": null,
-      "parked": null
+      "parked": "M1 POMs of spine-server, spine-client and server-testlib depend on spine-time:2.0.0-SNAPSHOT.255, added by the CoreJvm plugin's Time plugin; held by the user until fixed"
     },
     "jdbc-storage": {
       "upstreams": [
