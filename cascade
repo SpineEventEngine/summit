@@ -2213,7 +2213,8 @@ cmd_close() {
     case "${1:-}" in
         "") ;;
         --ship) ship=1 ;;
-        *) die "usage: cascade close [--ship]" ;;
+        --record) record_closing_pr "$wave" "${2:-}"; return ;;
+        *) die "usage: cascade close [--ship | --record <closing PR URL>]" ;;
     esac
     local cfg="$SUMMIT/config" vbranch repo tv pf c cur found
     vbranch="$(mget "$wave" .wave)-vector"
@@ -2309,6 +2310,27 @@ ship_vector() { # <wave> <vector branch>  (cwd: config)
     checkpoint_state "$wave" || true
 }
 
+# Records a closing PR opened by hand, e.g. from a vector branch `close --ship`
+# could not ship, so that `next` stops asking for CLOSE. The PR must be one of
+# `config`'s, open or merged.
+record_closing_pr() { # <wave> <url>
+    local wave="$1" url="$2" prefix="https://github.com/$ORG/config/pull/" got state old
+    case "${url#"$prefix"}" in
+        "$url"|""|*[!0-9]*) die "usage: cascade close --record ${prefix}<number>" ;;
+    esac
+    read -r got state <<EOF
+$(gh pr view "$url" --json url,state --jq '"\(.url) \(.state)"' 2>/dev/null || true)
+EOF
+    [ -n "$got" ] || die "cannot read $url — check the number and: gh auth status"
+    [ "$state" != CLOSED ] || die "$url was closed without merging — it records no vector"
+    old="$(mget "$wave" '.closing_pr // empty')"
+    [ -z "$old" ] || [ "$old" = "$got" ] || note "replacing the recorded closing PR $old"
+    mset "$wave" '.closing_pr = $u' --arg u "$got"
+    printf -- '- %s — closing PR recorded: %s\n' "$(date +%F)" "$got" >> "$TASKS_DIR/$wave.md"
+    checkpoint_state "$wave" || true
+    note "closing PR recorded: $got"
+}
+
 # ---------------------------------------------------------------------------
 # state checkpoints — commit the manifest pair on summit's wave branch
 # ---------------------------------------------------------------------------
@@ -2355,7 +2377,7 @@ case "$CMD" in
 usage: cascade <subcommand> [args] [--wave <slug>]
 
 wave:      graph [--check] | plan --kind <k> [...] | status | next [--json]
-           await [--timeout-min N] | close [--ship]
+           await [--timeout-min N] | close [--ship | --record <url>]
 per repo:  prep <repo> | build <repo> | ship <repo> | refresh <repo>
            park <repo> --reason "..." | resume <repo>
            buildscript-base <repo> follow | keep --reason "..."

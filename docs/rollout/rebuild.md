@@ -188,7 +188,9 @@ and execute what it prints, in order:
   branch as `pre-pr` reviewed it and re-pins nothing, so a pin set there by
   hand, at an off-wave version on purpose, survives. Commit such an edit before
   `pre-pr`: `--ship` refuses uncommitted pin edits. Run again, it reuses the
-  open closing PR.
+  open closing PR. A closing PR opened by hand instead is recorded with
+  `./cascade close --record <url>`: it must be a `config` PR, open or merged.
+  `next` then stops asking for `CLOSE`.
 
 Humans do exactly: review/merge PRs, resolve parks (`./cascade resume`), fix failed publishes, and
 acknowledge throttle halts. Everything else is the loop.
