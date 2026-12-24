@@ -2467,11 +2467,26 @@ cmd_close() {
 # off-wave version on purpose, must survive (in the `2.0.0-M1` wave the re-pin
 # reverted `CoreJvmCompiler` from `2.0.0-M2-SNAPSHOT.001` to `M1`).
 ship_vector() { # <wave> <vector branch>  (cwd: config)
-    local wave="$1" vbranch="$2" gitdir chead s_head s_status url
+    local wave="$1" vbranch="$2" gitdir chead s_head s_status url unpub up_r up_v where
     [ "$(git rev-parse --abbrev-ref HEAD)" = "$vbranch" ] \
         || die "config is not on '$vbranch' — check it out, or stage the vector first: ./cascade close"
     [ -z "$(git status --porcelain -- buildSrc/src/main/kotlin/io/spine/dependency/local/)" ] \
         || { warn "config has uncommitted pin edits — commit them, run the pre-pr skill there, then: ./cascade close --ship"; exit 3; }
+    # Every pin the vector ships must resolve. `close` proved the wave's own
+    # versions published, but nothing proves a constant it kept above the wave's
+    # version, or a pin set here by hand: check the vector as it stands, without
+    # rewriting it. Those are off-wave versions, so nothing to wait for.
+    unpub="$(unpublished_pins config)"
+    if [ -n "$unpub" ]; then
+        warn "the vector pins versions the registry does not serve:"
+        while read -r up_r up_v where; do
+            [ -n "$up_r" ] && warn "  $where -> $up_r $up_v"
+        done <<EOF
+$unpub
+EOF
+        warn "publish them or move the pins, commit, run the pre-pr skill in config, then: ./cascade close --ship"
+        exit 3
+    fi
     # Same gate as `ship`. The script's own `git push`/`gh pr create` never
     # reach the PreToolUse hooks, so without this the documented
     # close -> pre-pr -> close --ship review step rests on operator memory.

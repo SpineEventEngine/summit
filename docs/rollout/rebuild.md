@@ -206,15 +206,17 @@ and execute what it prints, in order:
   line after a milestone (`2.0.0-SNAPSHOT.479` after `2.0.0-M1`) leaves the
   milestone in the vector. `--ship` ships the vector branch as `pre-pr` reviewed
   it and re-pins nothing, so a pin set there by hand, at an off-wave version on
-  purpose, survives. Commit such an edit before `pre-pr`: `--ship` refuses
-  uncommitted pin edits. Run again, it reuses the open closing PR. A closing PR
-  opened by hand instead is recorded with `./cascade close --record <url>`: it
-  must be a `config` PR, open or merged. `next` then stops asking for `CLOSE`.
-  The closing PR is a draft too: `next` prints `WAIT-REVIEW:config` while its
-  checks run or after one fails (or while `gh` cannot read it), `READY:config`
-  once they pass, and `DONE` when it is ready for review or merged. A closing
-  PR closed without merging recorded no vector, so `next` asks for `CLOSE`
-  again.
+  purpose, survives. It does check that the registry serves every pin the vector
+  ships (the constants each repository owns, as the floor gate of `ship` does),
+  a kept or hand-set one included, and exits 3 naming any it does not. Commit
+  such an edit before `pre-pr`: `--ship` refuses uncommitted pin edits. Run
+  again, it reuses the open closing PR. A closing PR opened by hand instead is
+  recorded with `./cascade close --record <url>`: it must be a `config` PR, open
+  or merged. `next` then stops asking for `CLOSE`. The closing PR is a draft
+  too: `next` prints `WAIT-REVIEW:config` while its checks run or after one
+  fails (or while `gh` cannot read it), `READY:config` once they pass, and
+  `DONE` when it is ready for review or merged. A closing PR closed without
+  merging recorded no vector, so `next` asks for `CLOSE` again.
 
 A park holds every repository that depends on the parked one, directly or
 through others: `next` prints no action for them, and `./cascade status` shows
