@@ -12,9 +12,11 @@ version pinned here was verified present in the public registry.
   already current).
 - **Update copyright headers** — only in a wave that carries the `copyright`
   edit: every project-owned source header re-stamped from the
-  `CodeMatters Open-Source` profile (header lines only; the profile switch in
-  `.idea/copyright/profiles_settings.xml` when the repository still defaulted to
-  `TeamDev Open-Source`).
+  `CodeMatters Open-Source` profile (the header of `version.gradle.kts` goes
+  into the version commit). The commit also adds the profile file when the
+  repository lacked it, and switches the default in
+  `.idea/copyright/profiles_settings.xml` when it was still
+  `TeamDev Open-Source`.
 - **Update local dependency pins** — `io.spine.dependency.local` constants
   advanced to the wave's upstream versions (may appear twice after a drift
   refresh).
