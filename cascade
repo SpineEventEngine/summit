@@ -402,9 +402,9 @@ pin_file_repo() { # <File.kt>
 }
 
 # Versions this repo pins in its own local pin files that the registry does NOT
-# serve, derived BY CONTENT. `pin_vector` records only forward (wave-ordering)
-# upstreams; published-floor pins point *backwards* in the canonical order and
-# never appear there, so a manifest-driven check is structurally blind to a
+# serve, derived BY CONTENT. `pin_vector` records only the pins of wave artifacts
+# built earlier in the wave; published-floor pins point *backwards* in the canonical
+# order and never appear there, so a manifest-driven check is structurally blind to a
 # floor raised past the registry -- while CI resolves from the registry alone
 # and would fail to resolve it. Only top-level constants are read: a nested
 # object (e.g. ToolBase.JavadocFilter) versions a different artifact and would
@@ -1036,6 +1036,15 @@ upstreams_of() { # <wave> <repo> -> in-wave upstreams (space list)
     mget "$1" --arg r "$2" '.repos[$r].upstreams[]?' 2>/dev/null | tr '\n' ' ' | sed 's/ $//'
 }
 
+# The wave artifacts the repo builds against at their wave versions: its in-wave
+# upstreams, and every other wave artifact whose pin `prep` moved (see "Which pins
+# follow the wave"). Shipping waits for all of them, and a park of any blocks it.
+pinned_ups() { # <wave> <repo> -> space list
+    mget "$1" --arg r "$2" \
+        '[(.repos[$r].upstreams // [])[], ((.repos[$r].pin_vector // {}) | keys[])] | unique | .[]' \
+        2>/dev/null | tr '\n' ' ' | sed 's/ $//'
+}
+
 # ---------------------------------------------------------------------------
 # plan — freeze a wave
 # ---------------------------------------------------------------------------
@@ -1302,11 +1311,10 @@ derive_state() { # <wave> <repo> -> prints state
     edit_done "$wave" "$repo" || { echo pulled; return; }
 
     # pinned: by CONTENT — every recorded pin still present in the pin files.
-    local ok=1 up pf pv have
-    for up in $(upstreams_of "$wave" "$repo"); do
+    local ok=1 up pv have
+    for up in $(pinned_ups "$wave" "$repo"); do
         pv="$(mget "$wave" --arg r "$repo" --arg u "$up" '.repos[$r].pin_vector[$u] // empty')"
         [ -n "$pv" ] || { ok=0; break; }
-        pf="$SUMMIT/$repo/buildSrc/src/main/kotlin/io/spine/dependency/local/$(repo_pin_file "$up")"
         for c in $(repo_track_constants "$up"); do
             have="$(read_pin_constant_at "$dir" "$branch" \
                     "buildSrc/src/main/kotlin/io/spine/dependency/local/$(repo_pin_file "$up")" "$c")"
@@ -1391,7 +1399,7 @@ cmd_status() {
         # blocked is derived, never stored: some transitive upstream parked/halted.
         blocked=""
         if [ "$st" != parked ]; then
-            for up in $(upstreams_of "$wave" "$repo"); do
+            for up in $(pinned_ups "$wave" "$repo"); do
                 upst="$(mget "$wave" --arg r "$up" '.repos[$r].state // empty')"
                 [ "$upst" = parked ] && blocked="blocked by $up"
             done
@@ -1429,7 +1437,7 @@ cmd_next() {
     local blocked_set=" " repo up upst
     for repo in $(mget "$wave" '.order[]'); do
         mget "$wave" --arg r "$repo" '.repos[$r] // empty' | grep -q . || continue
-        for up in $(upstreams_of "$wave" "$repo"); do
+        for up in $(pinned_ups "$wave" "$repo"); do
             upst="$(mget "$wave" --arg r "$up" '.repos[$r].state // empty')"
             case "$blocked_set" in *" $up "*) upst=parked ;; esac
             [ "$upst" = parked ] && { blocked_set="$blocked_set$repo "; break; }
@@ -1450,7 +1458,7 @@ cmd_next() {
             built|published-local)
                 # Ship needs every in-wave upstream published; else we wait.
                 upok=1
-                for up in $(upstreams_of "$wave" "$repo"); do
+                for up in $(pinned_ups "$wave" "$repo"); do
                     upst="$(mget "$wave" --arg r "$up" '.repos[$r].state // empty')"
                     [ "$upst" = published-remote ] || upok=0
                 done
@@ -1459,7 +1467,7 @@ cmd_next() {
                 else actions="$actions WAIT-UPSTREAM:$repo"; fi ;;
             pr-ready)
                 upok=1
-                for up in $(upstreams_of "$wave" "$repo"); do
+                for up in $(pinned_ups "$wave" "$repo"); do
                     upst="$(mget "$wave" --arg r "$up" '.repos[$r].state // empty')"
                     [ "$upst" = published-remote ] || upok=0
                 done
@@ -1580,6 +1588,63 @@ apply_edit() { # <wave> <repo>  (cwd: the repo, on the wave branch)
     fi
 }
 
+# ---------------------------------------------------------------------------
+# Which pins follow the wave
+#
+# A repo's build resolves every artifact it names at the repo's own pin in
+# `buildSrc/.../dependency/local/`, and the graph sees only some of those names:
+# a `force(...)` list, which pins Base, Reflect, Time, ToolBase, and Logging in
+# most root build scripts, creates no edge. So `prep` moves the tracking
+# constants (`repo_track_constants`) of every pin of a wave artifact, not only
+# of the manifest's upstreams, and records each in `pin_vector`. A pin stays
+# where it is when the artifact has no wave version this repo can build
+# against: it is outside the wave, a park holds it, or it comes later in the
+# wave's order. Nested objects (`ToolBase.JavadocFilter`) and the
+# published-floor constants never move here; `close` advances the floors.
+# ---------------------------------------------------------------------------
+
+# The version the wave builds of <up>: the target of a retarget wave, the version
+# a ripple seed was given, or else the one on <up>'s wave branch, or on its base.
+wave_version_of() { # <wave> <up> <branch>
+    local v
+    if [ "$(mget "$1" .kind)" = retarget ]; then
+        mget "$1" .target
+        return
+    fi
+    if [ "$2" = "$(mget "$1" '.seed.repo // empty')" ] && [ -n "$(mget "$1" '.seed.version // empty')" ]; then
+        mget "$1" .seed.version
+        return
+    fi
+    v="$(version_of "$2" "$3" 2>/dev/null || true)"
+    [ -n "$v" ] || v="$(version_of "$2")"
+    printf '%s\n' "$v"
+}
+
+# Whether the repo's pin of <up>, which is not one of its upstreams, follows the
+# wave: <up> is a library of this wave, no park holds it, and the wave's order
+# builds it before the repo.
+follows_wave() { # <wave> <repo> <up>
+    [ "$(mget "$1" --arg u "$3" '.repos[$u].class // empty')" = library ] || return 1
+    [ -z "$(mget "$1" --arg u "$3" '.repos[$u].parked // empty')" ] || return 1
+    [ "$(mget "$1" --arg r "$2" --arg u "$3" \
+          '(.order | index($u)) as $a | (.order | index($r)) as $b
+           | $a != null and $b != null and $a < $b')" = true ]
+}
+
+# Moves the constants of <up> that track the wave in its pin file to <version>,
+# verifying each rewrite. Exits 3 when the file lacks one, or a rewrite fails.
+repin() { # <repo> <up> <pin file> <version>  (cwd: the repo)
+    local repo="$1" up="$2" pf="$3" ver="$4" c cur nfound
+    for c in $(repo_track_constants "$up"); do
+        cur="$(read_pin_constant "$pf" "$c")"
+        [ -n "$cur" ] || { warn "constant $c not found in $repo/$pf — edit by hand (cascade-adapt), then re-run: ./cascade prep $repo"; exit 3; }
+        [ "$cur" = "$ver" ] && continue
+        write_pin_constant "$pf" "$c" "$cur" "$ver"
+        nfound="$(grep -cE "$(pin_const_re "$c")${ver//./\\.}\"" "$pf" || true)"
+        [ "$nfound" -ge 1 ] || { git checkout -- "$pf"; warn "pin edit verification failed for $up.$c in $repo — fix by hand, then re-run: ./cascade prep $repo"; exit 3; }
+    done
+}
+
 cmd_prep() {
     local repo="${1:?usage: cascade prep <repo>}" wave
     wave="$(active_wave)"
@@ -1633,31 +1698,27 @@ cmd_prep() {
     # The wave's edit step, if it carries one (see EDITS).
     apply_edit "$wave" "$repo"
 
-    # Apply the wave's pin deltas (in-wave upstreams only).
-    local up upver pf c cur cur_re nfound
+    # Apply the wave's pin deltas: the in-wave upstreams, then every other pin of a
+    # wave artifact (see "Which pins follow the wave").
+    local up upver pf cur_re pinned=" "
     for up in $(upstreams_of "$wave" "$repo"); do
-        case "$(mget "$wave" .kind)" in
-            retarget) upver="$(mget "$wave" .target)" ;;
-            *)
-                if [ "$up" = "$(mget "$wave" '.seed.repo // empty')" ] \
-                   && [ -n "$(mget "$wave" '.seed.version // empty')" ] ; then
-                    upver="$(mget "$wave" '.seed.version')"
-                else
-                    upver="$(version_of "$up" "$branch" 2>/dev/null || true)"
-                    [ -n "$upver" ] || upver="$(version_of "$up")"
-                fi ;;
-        esac
+        upver="$(wave_version_of "$wave" "$up" "$branch")"
         [ -n "$upver" ] || die "cannot determine wave version of upstream $up (has its prep run?)"
         pf="buildSrc/src/main/kotlin/io/spine/dependency/local/$(repo_pin_file "$up")"
         [ -f "$pf" ] || die "$repo has no $pf — unexpected layout"
-        for c in $(repo_track_constants "$up"); do
-            cur="$(read_pin_constant "$pf" "$c")"
-            [ -n "$cur" ] || { warn "constant $c not found in $repo/$pf — edit by hand (cascade-adapt), then re-run: ./cascade prep $repo"; exit 3; }
-            [ "$cur" = "$upver" ] && continue
-            write_pin_constant "$pf" "$c" "$cur" "$upver"
-            nfound="$(grep -cE "$(pin_const_re "$c")${upver//./\\.}\"" "$pf" || true)"
-            [ "$nfound" -ge 1 ] || { git checkout -- "$pf"; warn "pin edit verification failed for $up.$c in $repo — fix by hand, then re-run: ./cascade prep $repo"; exit 3; }
-        done
+        repin "$repo" "$up" "$pf" "$upver"
+        mset "$wave" '.repos[$r].pin_vector[$u] = $v' --arg r "$repo" --arg u "$up" --arg v "$upver"
+        pinned="$pinned$up "
+    done
+    for pf in buildSrc/src/main/kotlin/io/spine/dependency/local/*.kt; do
+        [ -f "$pf" ] || continue
+        up="$(pin_file_repo "$(basename "$pf")")"
+        { [ -n "$up" ] && [ "$up" != "$repo" ]; } || continue
+        case "$pinned" in *" $up "*) continue ;; esac
+        follows_wave "$wave" "$repo" "$up" || continue
+        upver="$(wave_version_of "$wave" "$up" "$branch")"
+        [ -n "$upver" ] || { warn "cannot determine the wave version of $up — $repo keeps its pin"; continue; }
+        repin "$repo" "$up" "$pf" "$upver"
         mset "$wave" '.repos[$r].pin_vector[$u] = $v' --arg r "$repo" --arg u "$up" --arg v "$upver"
     done
     if [ -n "$(git status --porcelain "buildSrc/src/main/kotlin/io/spine/dependency/local/" 2>/dev/null)" ]; then
@@ -1854,7 +1915,7 @@ cmd_ship() {
 
     # Upstream-published gate: every pinned in-wave version must be public.
     local up pv
-    for up in $(upstreams_of "$wave" "$repo"); do
+    for up in $(pinned_ups "$wave" "$repo"); do
         pv="$(mget "$wave" --arg r "$repo" --arg u "$up" '.repos[$r].pin_vector[$u] // empty')"
         [ -n "$pv" ] || continue
         # Re-bump drift the registry cannot reveal: the upstream re-bumped after
@@ -1891,7 +1952,7 @@ cmd_ship() {
 
     # Floor gate: every version pinned in this repo's own pin files must be
     # public, derived BY CONTENT (see unpublished_pins) -- the upstream gate
-    # above sees only forward upstreams recorded in pin_vector.
+    # above sees only the wave artifacts recorded in pin_vector.
     local floors wait_only up_r up_v where tv_up
     floors="$(unpublished_pins "$repo")"
     if [ -n "$floors" ]; then

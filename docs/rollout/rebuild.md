@@ -13,7 +13,8 @@ and the wave resumes.
 
 How a wave uses [`../dependency-graph.md`](../dependency-graph.md): only
 dependencies on repositories *earlier* in that document's canonical build
-order sequence a wave — the repo re-pins those at their wave versions. The
+order sequence a wave — the repo re-pins those at their wave versions, along
+with its other pins of artifacts those repositories publish (see `PREP` below). The
 reverse directions of the mutual dependencies are satisfied by previously
 published artifacts, impose nothing on the wave, and are advanced only by the
 closing `config` PR.
@@ -118,6 +119,18 @@ and execute what it prints, in order:
 - `PREP:<repo>` → `./cascade prep <repo>` — branch, `./config/pull` (own commit),
   pin deltas (own commit), version bump/assignment (own commit). Exit 3 routes
   to `bump-version` (deprecated `by extra(...)`, non-snapshot lines).
+  The pin deltas cover every pin of a wave artifact in the repo's
+  `buildSrc/.../dependency/local/` files, not only its upstreams in the graph: a
+  `force(...)` list names Base, Reflect, Time, ToolBase, and Logging without
+  creating an edge, and the build still resolves them at the repo's pins. A pin
+  moves when the wave builds its artifact earlier in the wave's order and no
+  park holds it; one outside the wave, or later in the order, stays at its
+  published version. Only the tracking constant moves (`version`; the
+  Compiler's `fallbackVersion`): the published floors (`versionForBuildScript`,
+  `dogfoodingVersion`, `fallbackDfVersion`) and nested objects such as
+  `ToolBase.JavadocFilter` are left to `close`. Every moved pin is recorded in
+  the manifest's `pin_vector`, and `next` and `ship` treat it as an upstream:
+  the repo waits for its publication, and a park of it blocks the repo.
 - `BUILD:<repo>` → `./cascade build <repo>` — version self-gate, build-script
   Base gate, clean build + Dokka, mavenLocal publication, dependency-reports
   commit. Exit 3 routes to the `cascade-adapt` skill (mechanical fixes
