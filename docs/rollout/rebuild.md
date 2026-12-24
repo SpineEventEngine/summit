@@ -201,6 +201,10 @@ and execute what it prints, in order:
   prints `WAIT-REVIEW:config` while its checks run, `READY:config` once they
   pass, and `DONE` when it is ready for review or merged.
 
+A park holds every repository that depends on the parked one, directly or
+through others: `next` prints no action for them, and `./cascade status` shows
+each as `blocked`, naming in its NOTE the repository in its way.
+
 Humans do exactly: review/merge PRs, resolve parks (`./cascade resume`), fix failed publishes, and
 acknowledge throttle halts. Everything else is the loop.
 
