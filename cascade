@@ -2139,7 +2139,11 @@ cmd_close() {
     local wave ship=0
     wave="$(active_wave)"
     require_intact "$wave"
-    [ "${1:-}" = "--ship" ] && ship=1
+    case "${1:-}" in
+        "") ;;
+        --ship) ship=1 ;;
+        *) die "usage: cascade close [--ship]" ;;
+    esac
     local cfg="$SUMMIT/config" vbranch repo tv pf c cur cur_re
     vbranch="$(mget "$wave" .wave)-vector"
     require_submodule config
@@ -2153,6 +2157,10 @@ cmd_close() {
     done
 
     cd "$cfg"
+    if [ "$ship" = 1 ]; then
+        ship_vector "$wave" "$vbranch"
+        return
+    fi
     if [ "$(git rev-parse --abbrev-ref HEAD)" != "$vbranch" ]; then
         git fetch --quiet origin "$BASE"; git checkout -q "$BASE"; git pull --ff-only --quiet origin "$BASE"
         git switch -q -c "$vbranch" 2>/dev/null || git switch -q "$vbranch"
@@ -2188,28 +2196,41 @@ cmd_close() {
         git add buildSrc/src/main/kotlin/io/spine/dependency/local/
         git commit -q -m "Update local dependency pins"
     fi
-    if [ "$ship" = 1 ]; then
-        # Same gate as `ship`. The script's own `git push`/`gh pr create` never
-        # reach the PreToolUse hooks, so without this the documented
-        # close -> pre-pr -> close --ship review step rests on operator memory.
-        local gitdir chead s_head s_status
-        gitdir="$(git rev-parse --absolute-git-dir)"; chead="$(git rev-parse HEAD)"
-        s_head="$(sed -n 's/^head=//p' "$gitdir/pre-pr.ok" 2>/dev/null || true)"
-        s_status="$(sed -n 's/^status=//p' "$gitdir/pre-pr.ok" 2>/dev/null || true)"
-        { [ "$s_status" = PASS ] && [ "$s_head" = "$chead" ]; } \
-            || { warn "no PASS pre-pr sentinel for HEAD in config — run the pre-pr skill there, then: ./cascade close --ship"; exit 3; }
-        git push -u origin "$vbranch"
+    warn "vector staged on config branch '$vbranch' — run the pre-pr skill in config, then: ./cascade close --ship"
+    exit 3
+}
+
+# Pushes the vector `close` staged and opens the closing PR. It ships the branch as
+# `pre-pr` reviewed it and re-pins nothing: a pin edited there by hand, at an
+# off-wave version on purpose, must survive (in the `2.0.0-M1` wave the re-pin
+# reverted `CoreJvmCompiler` from `2.0.0-M2-SNAPSHOT.001` to `M1`).
+ship_vector() { # <wave> <vector branch>  (cwd: config)
+    local wave="$1" vbranch="$2" gitdir chead s_head s_status url
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "$vbranch" ] \
+        || die "config is not on '$vbranch' — check it out, or stage the vector first: ./cascade close"
+    [ -z "$(git status --porcelain -- buildSrc/src/main/kotlin/io/spine/dependency/local/)" ] \
+        || { warn "config has uncommitted pin edits — commit them, run the pre-pr skill there, then: ./cascade close --ship"; exit 3; }
+    # Same gate as `ship`. The script's own `git push`/`gh pr create` never
+    # reach the PreToolUse hooks, so without this the documented
+    # close -> pre-pr -> close --ship review step rests on operator memory.
+    gitdir="$(git rev-parse --absolute-git-dir)"; chead="$(git rev-parse HEAD)"
+    s_head="$(sed -n 's/^head=//p' "$gitdir/pre-pr.ok" 2>/dev/null || true)"
+    s_status="$(sed -n 's/^status=//p' "$gitdir/pre-pr.ok" 2>/dev/null || true)"
+    { [ "$s_status" = PASS ] && [ "$s_head" = "$chead" ]; } \
+        || { warn "no PASS pre-pr sentinel for HEAD in config — run the pre-pr skill there, then: ./cascade close --ship"; exit 3; }
+    git push -u origin "$vbranch"
+    url="$(open_pr_url config "$vbranch")"
+    if [ -z "$url" ]; then
         # A draft, as in `ship`: the ruleset requests a Copilot review for every PR
         # opened as ready. Mark it ready once all its checks pass.
         gh pr create --draft -R "$ORG/config" --base "$BASE" --head "$vbranch" \
             --title "Record the \`$wave\` version vector" \
             --body "Advances \`io.spine.dependency.local\` pins to the versions published by wave \`$wave\`. All versions verified present in the registry before this PR was opened."
-        mset "$wave" '.closing_pr = $u' --arg u "$(gh pr view "$vbranch" -R "$ORG/config" --json url --jq .url)"
-        checkpoint_state "$wave" || true
-    else
-        warn "vector staged on config branch '$vbranch' — run the pre-pr skill in config, then: ./cascade close --ship"
-        exit 3
+        url="$(open_pr_url config "$vbranch")"
     fi
+    [ -n "$url" ] || die "no open PR from '$vbranch' in $ORG/config after close --ship"
+    mset "$wave" '.closing_pr = $u' --arg u "$url"
+    checkpoint_state "$wave" || true
 }
 
 # ---------------------------------------------------------------------------

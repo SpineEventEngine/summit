@@ -175,7 +175,11 @@ and execute what it prints, in order:
   action set changes; then run `next` again.
 - `CLOSE` → `./cascade close` — stages the final vector in `config` (floors
   included, now provably published), exit 3 → `pre-pr` in config →
-  `./cascade close --ship` opens the closing PR.
+  `./cascade close --ship` opens the closing PR. `--ship` ships the vector
+  branch as `pre-pr` reviewed it and re-pins nothing, so a pin set there by
+  hand, at an off-wave version on purpose, survives. Commit such an edit before
+  `pre-pr`: `--ship` refuses uncommitted pin edits. Run again, it reuses the
+  open closing PR.
 
 Humans do exactly: review/merge PRs, resolve parks (`./cascade resume`), fix failed publishes, and
 acknowledge throttle halts. Everything else is the loop.
