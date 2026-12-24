@@ -59,8 +59,14 @@ sed_inplace() {
 # is `spine-javadoc-filter`, versioned independently of `tool-base` — so a match
 # must never reach deeper indentation. All declaration forms in use are
 # accepted: `const val`, `private const val`, and the `override val` of a
-# `Dependency()` subclass.
-PIN_CONSTANTS='version|versionForBuildScript|dogfoodingVersion|fallbackVersion|fallbackDfVersion'
+# `Dependency()` subclass. `PIN_CONSTANTS` names every version constant in use;
+# `repo_track_constants` and `repo_vector_constants` tell which of them carry a
+# repo's own version.
+PIN_CONSTANTS='version|versionForBuildScript|dogfoodingVersion|fallbackVersion|fallbackDfVersion|compilerVersion|runtimeVersion'
+
+# The published-floor constants feed build-script and plugin classpaths, which
+# cannot see mavenLocal, so only `close` advances them (see repo_track_constants).
+FLOOR_CONSTANTS='versionForBuildScript dogfoodingVersion fallbackDfVersion'
 
 pin_const_re() { # <name-or-alternation>
     printf '^ {4}(private )?(const |override )?val (%s)(: String)? = "' "$1"
@@ -83,6 +89,49 @@ read_pin_constant_at() { # <dir> <ref> <path> <name>
 write_pin_constant() { # <file> <name> <old> <new>
     local old_re="${3//./\\.}"
     sed_inplace -E "s/^( {4}(private )?(const |override )?val ($2)(: String)? = \")$old_re(\")/\1$4\6/" "$1"
+}
+
+# A fixed-width string of digits that sorts as the version does, or a failure when
+# the version reads as none of the forms below. The order is the one
+# `version-policy.md` sets for leaving the snapshot line, as in `config`'s
+# `scripts/merge-local-pins.sh`: the release parts compare as numbers; within a
+# release `SNAPSHOT.N` < `M<n>` < `RC<n>` < the release itself, each by its
+# number; and a snapshot of a milestone or a release candidate ranks right below
+# it: `M1` < `M2-SNAPSHOT.001` < `M2`.
+version_key() { # <version>
+    local v="$1" rel q parts i key="" rank num sub
+    local re_rel='^[0-9]+(\.[0-9]+)*$' re_snap='^SNAPSHOT\.([0-9]+)$'
+    local re_pre='^(M|RC)([0-9]+)(-SNAPSHOT\.([0-9]+))?$'
+    rel="${v%%-*}"; q=""
+    [ "$rel" = "$v" ] || q="${v#*-}"
+    [[ $rel =~ $re_rel ]] || return 1
+    IFS=. read -r -a parts <<<"$rel"
+    [ "${#parts[@]}" -le 4 ] || return 1
+    for i in 0 1 2 3; do key="$key$(printf '%09d' "$((10#${parts[i]:-0}))")"; done
+    if [ -z "$q" ]; then
+        rank=3; num=0; sub=0
+    elif [[ $q =~ $re_snap ]]; then
+        rank=0; num="${BASH_REMATCH[1]}"; sub=0
+    elif [[ $q =~ $re_pre ]]; then
+        rank=1; [ "${BASH_REMATCH[1]}" = RC ] && rank=2
+        num="${BASH_REMATCH[2]}"
+        # The milestone itself (`1...`) ranks above its own snapshots (`0<k>`).
+        if [ -n "${BASH_REMATCH[3]}" ]; then sub="0${BASH_REMATCH[4]}"; else sub=1000000000; fi
+    else
+        return 1
+    fi
+    printf '%s%d%09d%010d\n' "$key" "$rank" "$((10#$num))" "$((10#$sub))"
+}
+
+# Prints `<`, `=`, or `>` as <a> ranks below, level with, or above <b>, and `?`
+# when either reads as no version `version_key` orders.
+version_order() { # <a> <b>
+    local ka kb
+    { ka="$(version_key "$1")" && kb="$(version_key "$2")"; } || { echo '?'; return 0; }
+    if [ "$ka" = "$kb" ]; then echo '='
+    elif [[ $ka < $kb ]]; then echo '<'
+    else echo '>'
+    fi
 }
 
 # ---------------------------------------------------------------------------
@@ -204,11 +253,24 @@ repo_pin_file() {
 # constants (versionForBuildScript, dogfoodingVersion, fallbackDfVersion) feed
 # buildscript/pluginManagement classpaths that cannot see mavenLocal and are
 # advanced only by `close`, when the wave's versions are provably published.
+# A pin file declares at least one of the repo's constants; one it lacks is
+# skipped (a repo whose `buildSrc` predates a rename has the old name).
+# `validation` publishes its compiler (`compilerVersion`) and its runtime
+# (`runtimeVersion`) at its own version; both replaced `version` (config#872).
+# When the runtime gets a repository of its own (docs/libraries-first.md),
+# `runtimeVersion` moves to that repository's entry.
 repo_track_constants() {
     case "$1" in
         compiler) echo "fallbackVersion" ;;
+        validation) echo "compilerVersion runtimeVersion version" ;;
         *) echo "version" ;;
     esac
+}
+
+# Every constant of the repo's pin file that carries the repo's own version:
+# what `close` records in the vector.
+repo_vector_constants() {
+    echo "$(repo_track_constants "$1") $FLOOR_CONSTANTS"
 }
 
 # repo -> "group-path|marker-artifact|version-property|class|registry"
@@ -417,7 +479,7 @@ unpublished_pins() { # <repo> -> "<upstream> <version> <File.kt>:<constant>" lin
         base="$(basename "$pf")"
         up="$(pin_file_repo "$base")"
         { [ -n "$up" ] && [ -n "$(meta_group "$up")" ]; } || continue
-        { grep -E '^    (private |internal |const |override )*val (version|versionForBuildScript|dogfoodingVersion|fallbackVersion|fallbackDfVersion)(: String)? *= *"' "$pf" || true; } \
+        { grep -E "^    (private |internal |const |override )*val ($PIN_CONSTANTS)(: String)? *= *\"" "$pf" || true; } \
         | while IFS= read -r line; do
             c="$(printf '%s' "$line" | sed -E 's/.*val ([A-Za-z]+).*/\1/')"
             v="$(printf '%s' "$line" | sed -E 's/.*"([^"]+)".*/\1/')"
@@ -1311,15 +1373,19 @@ derive_state() { # <wave> <repo> -> prints state
     edit_done "$wave" "$repo" || { echo pulled; return; }
 
     # pinned: by CONTENT — every recorded pin still present in the pin files.
-    local ok=1 up pv have
+    local ok=1 up pv have found
     for up in $(pinned_ups "$wave" "$repo"); do
         pv="$(mget "$wave" --arg r "$repo" --arg u "$up" '.repos[$r].pin_vector[$u] // empty')"
         [ -n "$pv" ] || { ok=0; break; }
+        found=0
         for c in $(repo_track_constants "$up"); do
             have="$(read_pin_constant_at "$dir" "$branch" \
                     "buildSrc/src/main/kotlin/io/spine/dependency/local/$(repo_pin_file "$up")" "$c")"
+            [ -n "$have" ] || continue
+            found=1
             [ "$have" = "$pv" ] || { ok=0; break 2; }
         done
+        [ "$found" = 1 ] || { ok=0; break; }
     done
     [ "$ok" = 1 ] || { echo pulled; return; }
 
@@ -1632,17 +1698,22 @@ follows_wave() { # <wave> <repo> <up>
 }
 
 # Moves the constants of <up> that track the wave in its pin file to <version>,
-# verifying each rewrite. Exits 3 when the file lacks one, or a rewrite fails.
+# verifying each rewrite. Exits 3 when the file declares none of them, or a
+# rewrite fails.
 repin() { # <repo> <up> <pin file> <version>  (cwd: the repo)
-    local repo="$1" up="$2" pf="$3" ver="$4" c cur nfound
+    local repo="$1" up="$2" pf="$3" ver="$4" c cur nfound found=0
     for c in $(repo_track_constants "$up"); do
         cur="$(read_pin_constant "$pf" "$c")"
-        [ -n "$cur" ] || { warn "constant $c not found in $repo/$pf — edit by hand (cascade-adapt), then re-run: ./cascade prep $repo"; exit 3; }
+        [ -n "$cur" ] || continue
+        found=1
         [ "$cur" = "$ver" ] && continue
         write_pin_constant "$pf" "$c" "$cur" "$ver"
         nfound="$(grep -cE "$(pin_const_re "$c")${ver//./\\.}\"" "$pf" || true)"
         [ "$nfound" -ge 1 ] || { git checkout -- "$pf"; warn "pin edit verification failed for $up.$c in $repo — fix by hand, then re-run: ./cascade prep $repo"; exit 3; }
     done
+    [ "$found" = 1 ] || {
+        warn "no constant of $up ($(repo_track_constants "$up")) found in $repo/$pf — edit by hand (cascade-adapt), then re-run: ./cascade prep $repo"
+        exit 3; }
 }
 
 cmd_prep() {
@@ -2144,7 +2215,7 @@ cmd_close() {
         --ship) ship=1 ;;
         *) die "usage: cascade close [--ship]" ;;
     esac
-    local cfg="$SUMMIT/config" vbranch repo tv pf c cur cur_re
+    local cfg="$SUMMIT/config" vbranch repo tv pf c cur found
     vbranch="$(mget "$wave" .wave)-vector"
     require_submodule config
 
@@ -2165,8 +2236,12 @@ cmd_close() {
         git fetch --quiet origin "$BASE"; git checkout -q "$BASE"; git pull --ff-only --quiet origin "$BASE"
         git switch -q -c "$vbranch" 2>/dev/null || git switch -q "$vbranch"
     fi
-    # Advance every constant — track AND published-floor — to the wave versions,
-    # all provably published by the precondition above.
+    # Advance the repo's own constants — track AND published-floor
+    # (`repo_vector_constants`) — to the wave versions, all provably published by
+    # the precondition above. Never back: a constant already above the wave
+    # version was moved on purpose and stays (Validation's `runtimeVersion` was
+    # `2.0.0-M2-SNAPSHOT.001` when the `2.0.0-M1` wave closed), and so does one
+    # that `version_order` cannot rank, with a warning.
     for repo in $(wave_repos "$wave"); do
         [ "$(meta_class "$repo")" = library ] || continue
         [ "$(mget "$wave" --arg r "$repo" '.repos[$r].parked // empty')" != "" ] && continue
@@ -2177,20 +2252,21 @@ cmd_close() {
         # object declares a different artifact on its own version line — e.g.
         # `ToolBase.JavadocFilter.version` is `spine-javadoc-filter`, versioned
         # independently of `tool-base`. Matching it would pin that artifact at a
-        # version it was never published under.
-        # A no-match `grep` exits 1, which under `pipefail` would abort the
-        # whole run; warn instead, so a pin file whose shape changed is loud
-        # rather than silently skipped.
-        pins="$(grep -oE "$(pin_const_re "$PIN_CONSTANTS")[^\"]+\"" "$pf" || true)"
-        [ -n "$pins" ] || warn "$repo: no version constant matched in $(basename "$pf") — left untouched"
-        printf '%s\n' "$pins" \
-        | while read -r line; do
-            [ -n "$line" ] || continue
-            c="$(printf '%s' "$line" | sed -E 's/.*val ([A-Za-z]+).*/\1/')"
-            cur="$(printf '%s' "$line" | sed -E 's/.*"([^"]+)".*/\1/')"
+        # version it was never published under. A pin file whose shape changed
+        # is loud rather than silently skipped.
+        found=0
+        for c in $(repo_vector_constants "$repo"); do
+            cur="$(read_pin_constant "$pf" "$c")"
+            [ -n "$cur" ] || continue
+            found=1
             [ "$cur" = "$tv" ] && continue
-            write_pin_constant "$pf" "$c" "$cur" "$tv"
+            case "$(version_order "$cur" "$tv")" in
+                ">") note "$repo: kept $(basename "$pf" .kt).$c = $cur, above the wave's $tv" ;;
+                "?") warn "$repo: cannot rank $(basename "$pf" .kt).$c = $cur against $tv — left untouched; move it by hand if it is older" ;;
+                *)   write_pin_constant "$pf" "$c" "$cur" "$tv" ;;
+            esac
         done
+        [ "$found" = 1 ] || warn "$repo: no version constant matched in $(basename "$pf") — left untouched"
     done
     if [ -n "$(git status --porcelain buildSrc/src/main/kotlin/io/spine/dependency/local/)" ]; then
         git add buildSrc/src/main/kotlin/io/spine/dependency/local/
