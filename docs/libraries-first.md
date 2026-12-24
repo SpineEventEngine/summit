@@ -92,12 +92,14 @@ only Spine artifact it uses in production code is `spine-base`. Its build uses t
 `tool-base`. This repeats the move of `annotations` out of `base-libraries`. The repository
 `validation` was renamed to `validation-compiler`.
 
-The runtime has a version of its own, `Validation.runtimeVersion` in `config`, next to
-`Validation.compilerVersion`. The artifact is renamed from `spine-validation-jvm-runtime`
-to `spine-validation-runtime`. Gradle treats the two as unrelated, though they have the same
-classes, so a build that gets both has to substitute the former one, as
-[config#872](https://github.com/SpineEventEngine/config/pull/872) describes. The libraries
-switch to the new artifact when they pull `config`.
+Unlike `annotations`, the runtime gets new Maven coordinates.
+[config#872](https://github.com/SpineEventEngine/config/pull/872) renamed the module from
+`io.spine:spine-validation-jvm-runtime` to `io.spine:spine-validation-runtime` and gave it a
+version of its own, `Validation.runtimeVersion`, next to `Validation.compilerVersion`. Gradle
+does not know that the new module replaces the old one, though they have the same classes.
+A build that still gets the old module (`Validation.jvmRuntimeModule`) through a dependency
+must substitute it with the new one or exclude it. Otherwise, both end up on the classpath.
+The libraries switch to the new module when they pull `config`.
 
 ### 3. `time` releases its library and its tools separately
 
