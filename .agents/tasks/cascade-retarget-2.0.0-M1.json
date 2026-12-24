@@ -499,7 +499,7 @@
         "group_path": "io/spine",
         "artifact": "spine-core"
       },
-      "state": "bumped",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -515,12 +515,12 @@
       },
       "adapt_rounds": 0,
       "built": {
-        "head": "9d2319999ff61826f2bdd085b76ed0aacfbd5978",
-        "at": "2026-12-24T03:23:41Z"
+        "head": "1a978e13069529550022d750e0b21ed59fc3f50c",
+        "at": "2026-12-24T15:44:04Z"
       },
       "pr": {
         "url": "https://github.com/SpineEventEngine/core-jvm/pull/1835",
-        "head": "ce9380a5d31109d3337bb3047396053def263275"
+        "head": "1a978e13069529550022d750e0b21ed59fc3f50c"
       },
       "parked": null
     },
