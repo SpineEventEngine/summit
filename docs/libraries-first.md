@@ -90,7 +90,7 @@ It is [`validation-runtime`](https://github.com/SpineEventEngine/validation-runt
 only Spine artifact it uses in production code is `spine-base`. Its build uses two plugins of
 `tool-base` and does not need the Validation compiler. So it can be built right after
 `tool-base`. This repeats the move of `annotations` out of `base-libraries`. The repository
-`validation` is renamed to `validation-compiler`.
+`validation` was renamed to `validation-compiler`.
 
 The runtime has a version of its own, `Validation.runtimeVersion` in `config`, next to
 `Validation.compilerVersion`. The artifact is renamed from `spine-validation-jvm-runtime`

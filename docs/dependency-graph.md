@@ -33,13 +33,14 @@ chooses which by these rules, in turn:
 
 1. **Tests and builds lag first.** A repository whose remaining dependencies in
    the cycle are test-only or build-time is built first: only its tests or its
-   build use the previous generation, and neither reaches a published POM. That is why `reflect`, whose only
-   dependency is a test-scope one on `testlib`, comes before `base-libraries`,
-   whose `spine-base` and `spine-environment` use `spine-reflect` in
-   production code. For the same reason `annotations`, which has no production
-   dependencies on other repositories, is the first of all, and `logging`,
-   which needs only `annotations` and `reflect` in production code, comes
-   before `base-libraries`.
+   build use the previous generation, and neither reaches a published POM.
+   That is why `reflect`, whose only dependency is a test-scope one on
+   `testlib`, comes before `base-libraries`, whose `spine-base` and
+   `spine-environment` use `spine-reflect` in production code. For the same
+   reason `annotations`, which has no production dependencies on other
+   repositories, is the first of all, and `logging`, which needs only
+   `annotations` and `reflect` in production code, comes before
+   `base-libraries`.
    A build-time dependency is a Gradle plugin on the build-script classpath, or
    a code generator. `time` and `core-jvm` use `core-jvm-compiler` only this way,
    while it uses them in production code. So they come before it, though they
@@ -56,11 +57,11 @@ or at build time.
 One production cycle is left. `compiler` uses `time` in production code, while
 `time` also publishes tools: its Gradle plugin uses `compiler`, and its extension
 of the Validation compiler uses `compiler` and `validation-compiler`. In this cycle
-`time` comes first, so only these tools of `time` are built against the previous
-generation of the other tools. In a release wave, the POM of the Time Gradle plugin
+`time` comes first, so only these tools of `time` use the previous generation of
+the other tools in production code. In a release wave, the POM of the Time Gradle plugin
 depends on a snapshot of `compiler`, while no POM of a library does. The tests of
-the same extension use `ProtoTap`, which is why it comes before `time`, ahead of
-the other tools. This is not a goal: [`libraries-first.md`](libraries-first.md)
+the same extension use `ProtoTap`, which is why `ProtoTap` comes before `time`,
+ahead of the other tools. This is not a goal: [`libraries-first.md`](libraries-first.md)
 tells how to remove the cycle.
 
 1. `annotations`
