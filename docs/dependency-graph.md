@@ -26,34 +26,49 @@ generation apart.
 
 ## Canonical build order
 
-One-way dependencies constrain this order absolutely, and regeneration audits
-that (a repository is never placed before one it depends on unless the pair is
-genuinely mutual). Which member of a **mutual** pair counts as "earlier" is a
-convention, not a derivable fact — so the order is recorded here, as reviewed
-documentation.
+A repository is built after every repository it depends on, so repositories
+that depend on no others come first. Only a cycle forces one of its members to
+be built against a previously published version of another, and the order
+chooses which by these rules, in turn:
 
-The convention is **tools before libraries**: the code-generation tools
-(`tool-base`, `ProtoTap`, `compiler`, `validation`, `core-jvm-compiler`) are
-built against the previous generation of the libraries, and the libraries are
-then built against the current generation of the tools. A library therefore
+1. **Tests lag first.** A repository whose remaining dependencies in the cycle
+   are test-only is built first: only its tests use the previous generation,
+   and tests reach no published POM. That is why `reflect`, whose only
+   dependency is a test-scope one on `testlib`, comes before `base-libraries`,
+   whose `spine-base` and `spine-environment` use `spine-reflect` in
+   production code.
+2. **Production cycles follow a convention.** Which member of a genuinely
+   mutual pair counts as "earlier" is not a derivable fact, so it is recorded
+   here, as reviewed documentation.
+
+`./cascade graph --check`, which `./cascade plan` runs before a wave starts,
+fails when the order places a repository before one it depends on one-way, or
+lets a production dependency lag where the provider depends back only through
+tests.
+
+The convention for production cycles is **tools before libraries**: the
+code-generation tools (`tool-base`, `ProtoTap`, `compiler`, `validation`,
+`core-jvm-compiler`) are built against the previous generation of the
+libraries, and the libraries are then built against the current generation of
+the tools. A library therefore
 depends on tools of its own generation, and only the tools carry a dependency
 on the generation behind them. The alternative — libraries first — is equally
 consistent but puts the lag in the libraries, whose artifacts are the ones
 consumed at runtime.
 
-1. `base-libraries`
-2. `reflect`
-3. `logging`
-4. `testlib`
-5. `dokka-tools`
+1. `reflect`
+2. `base-libraries`
+3. `dokka-tools`
+4. `logging`
+5. `testlib`
 6. `tool-base`
 7. `ProtoTap`
 8. `compiler`
 9. `validation`
 10. `core-jvm-compiler`
 11. `base-types`
-12. `change`
-13. `time`
+12. `time`
+13. `change`
 14. `money`
 15. `core-jvm`
 16. `jdbc-storage`
@@ -102,7 +117,7 @@ flowchart BT
     money --> core-jvm-compiler
     time --> core-jvm-compiler
     testlib --> logging
-    logging --> reflect
+    base-libraries --> reflect
     tool-base --> testlib
     core-jvm --> time
     ProtoTap --> tool-base
@@ -130,6 +145,7 @@ flowchart BT
     money --> testlib
     time --> testlib
     validation --> testlib
+    change --> time
     delivery --> time
 ```
 
@@ -150,11 +166,9 @@ flowchart BT
     core-jvm-compiler -.-> compiler
     core-jvm-compiler -.-> validation
     logging -.-> base-libraries
-    reflect -.-> base-libraries
     testlib -.-> base-libraries
     testlib -.-> logging
     testlib -.-> reflect
-    time -.-> change
     time -.-> compiler
     time -.-> core-jvm-compiler
     time -.-> validation
@@ -174,19 +188,19 @@ of the literal in the repository's `version.gradle.kts`.
 
 | Repository | Class | Registry : marker | Version property |
 |---|---|---|---|
-| `base-libraries` | library | gcar : `io.spine:spine-base` | `versionToPublish` |
 | `reflect` | library | gcar : `io.spine:spine-reflect` | `versionToPublish` |
+| `base-libraries` | library | gcar : `io.spine:spine-base` | `versionToPublish` |
+| `dokka-tools` | library | gcar : `io.spine.tools:dokka-extensions` | `versionToPublish` |
 | `logging` | library | gcar : `io.spine:spine-logging` | `versionToPublish` |
 | `testlib` | library | gcar : `io.spine.tools:base-testlib` | `versionToPublish` |
-| `dokka-tools` | library | gcar : `io.spine.tools:dokka-extensions` | `versionToPublish` |
 | `tool-base` | library | gcar : `io.spine.tools:jvm-tools` | `versionToPublish` |
 | `ProtoTap` | library | gcar : `io.spine.tools:prototap-gradle-plugin` | `versionToPublish` |
 | `compiler` | library | gcar : `io.spine.tools:compiler-jvm` | `compilerVersion` |
 | `validation` | library | gcar : `io.spine.tools:validation-java` | `validationVersion` |
 | `core-jvm-compiler` | library | gcar : `io.spine.tools:core-jvm-gradle-plugin` | `coreJvmCompilerVersion` |
 | `base-types` | library | gcar : `io.spine:spine-base-types` | `versionToPublish` |
-| `change` | library | gcar : `io.spine:spine-change` | `versionToPublish` |
 | `time` | library | gcar : `io.spine:spine-time` | `versionToPublish` |
+| `change` | library | gcar : `io.spine:spine-change` | `versionToPublish` |
 | `money` | library | gcar : `io.spine:spine-money` | `versionToPublish` |
 | `core-jvm` | library | gcar : `io.spine:spine-core` | `versionToPublish` |
 | `jdbc-storage` | library | gcar : `io.spine:spine-rdbms` | `versionToPublish` |

@@ -98,10 +98,15 @@ write_pin_constant() { # <file> <name> <old> <new>
 # re-pins the wave versions of upstreams EARLIER in this order (forward edges);
 # anything later stays at its last-published (floor) version and catches up in
 # the next wave — exactly the generation-lag pattern the repos already live by.
+# The rule: a repo comes after everything it depends on, so repos that depend
+# on no others come first. Inside a cycle, a repo whose remaining dependencies
+# are test-only goes first (only its tests lag, and tests reach no POM); only a
+# genuine production cycle falls back to "tools before libraries". `graph
+# --check` enforces both (see audit_order).
 # Changing this order is a reviewed change to docs/dependency-graph.md.
 repos_all() {
-    echo "base-libraries reflect logging testlib dokka-tools tool-base \
-ProtoTap compiler validation core-jvm-compiler base-types change time money \
+    echo "reflect base-libraries dokka-tools logging testlib tool-base \
+ProtoTap compiler validation core-jvm-compiler base-types time change money \
 core-jvm jdbc-storage gcloud-jvm delivery BuildSpeed"
 }
 
@@ -568,12 +573,13 @@ derive_scoped() {
         } | sort -u | while read -r up; do
             [ -n "$up" ] && [ "$up" != "$repo" ] && echo "$up $repo main"
         done
+        # Convention plugins that add `TestLib.lib` on their own. Both add it to
+        # tests only: `module-testing` to `testImplementation`, `kmp-module` to
+        # the `jvmTest` source set (see `kmp-module.gradle.kts` in `config`).
         # shellcheck disable=SC2086
         if [ "$repo" != testlib ]; then
-            { grep -qE '^[[:space:]]*`module-testing`[[:space:]]*$' $files 2>/dev/null \
+            { grep -qE '^[[:space:]]*`(module-testing|kmp-module)`[[:space:]]*$' $files 2>/dev/null \
                 && echo "testlib $repo test"; } || true
-            { grep -qE '^[[:space:]]*`kmp-module`[[:space:]]*$' $files 2>/dev/null \
-                && echo "testlib $repo main"; } || true
         fi
     done | { cat; extra_edges | sed 's/$/ main/'; } | apply_scope_rules
 }
@@ -594,7 +600,7 @@ apply_scope_rules() {
 }
 
 # The plain relation (all scopes) — what the machine list stores and waves use.
-derive_edges() { derive_scoped | awk '{print $1 " " $2}' | sort -u; }
+plain_edges() { awk '{print $1 " " $2}' | sort -u; }
 
 # Split "up down" pairs on stdin into build-ordering (forward) or
 # previously-published (floor) edges against the canonical order.
@@ -679,16 +685,31 @@ generation apart.
 
 ## Canonical build order
 
-One-way dependencies constrain this order absolutely, and regeneration audits
-that (a repository is never placed before one it depends on unless the pair is
-genuinely mutual). Which member of a **mutual** pair counts as "earlier" is a
-convention, not a derivable fact — so the order is recorded here, as reviewed
-documentation.
+A repository is built after every repository it depends on, so repositories
+that depend on no others come first. Only a cycle forces one of its members to
+be built against a previously published version of another, and the order
+chooses which by these rules, in turn:
 
-The convention is **tools before libraries**: the code-generation tools
-(`tool-base`, `ProtoTap`, `compiler`, `validation`, `core-jvm-compiler`) are
-built against the previous generation of the libraries, and the libraries are
-then built against the current generation of the tools. A library therefore
+1. **Tests lag first.** A repository whose remaining dependencies in the cycle
+   are test-only is built first: only its tests use the previous generation,
+   and tests reach no published POM. That is why `reflect`, whose only
+   dependency is a test-scope one on `testlib`, comes before `base-libraries`,
+   whose `spine-base` and `spine-environment` use `spine-reflect` in
+   production code.
+2. **Production cycles follow a convention.** Which member of a genuinely
+   mutual pair counts as "earlier" is not a derivable fact, so it is recorded
+   here, as reviewed documentation.
+
+`./cascade graph --check`, which `./cascade plan` runs before a wave starts,
+fails when the order places a repository before one it depends on one-way, or
+lets a production dependency lag where the provider depends back only through
+tests.
+
+The convention for production cycles is **tools before libraries**: the
+code-generation tools (`tool-base`, `ProtoTap`, `compiler`, `validation`,
+`core-jvm-compiler`) are built against the previous generation of the
+libraries, and the libraries are then built against the current generation of
+the tools. A library therefore
 depends on tools of its own generation, and only the tools carry a dependency
 on the generation behind them. The alternative — libraries first — is equally
 consistent but puts the lag in the libraries, whose artifacts are the ones
@@ -825,37 +846,64 @@ EOF
     mv "$tmp" "$GRAPH_FILE"
 }
 
-# Warn about floor edges that do NOT close a cycle: when consumer C depends on
-# provider P, P is later in the canonical order, and P has no (transitive)
-# dependency back on C, the pair is a plain one-way dependency and the order
-# itself should change — C belongs after P. (This audit is what catches a
-# mis-seeded canonical order; it found ProtoTap being placed before tool-base.)
-audit_order() { # $1: full "up down" relation
-    local rel="$1"
+# Check the canonical order against its rule (see repos_all) and report every
+# floor edge — consumer C depends on provider P, which is later in the order —
+# that the order could avoid:
+#  - P has no (transitive) dependency back on C at all: the pair is a plain
+#    one-way dependency, and C belongs after P. (This check caught ProtoTap
+#    being placed before tool-base.)
+#  - C depends on P in production code, and P reaches C back only through
+#    test dependencies: P belongs before C, so that only P's tests use the
+#    previous generation of C. Otherwise C's published POMs depend on the
+#    previous generation of P, a snapshot in a release wave. (This check
+#    catches base-libraries placed before reflect.)
+# Production-scope cycles remain; their floor edges are the documented lag.
+# Returns non-zero when anything is reported.
+audit_order() { # $1: scoped "up down scope" relation
+    local scoped="$1" i=1 repo
     {
-        printf '%s\n' "$rel" | sed 's/^/R /'
-        printf '%s\n' "$rel" | floor_edges | sed 's/^/F /'
+        for repo in $(repos_all); do echo "O $repo $i"; i=$((i + 1)); done
+        printf '%s\n' "$scoped" | grep . | sed 's/^/R /'
     } | awk '
-    $1 == "R" { dep[$3 SUBSEP $2] = 1; seen[$2] = 1; seen[$3] = 1; next }
-    $1 == "F" { M++; fp[M] = $2; fc[M] = $3 }
+    $1 == "O" { pos[$2] = $3; next }
+    $1 == "R" {
+        dep[$3 SUBSEP $2] = 1; if ($4 == "main") mdep[$3 SUBSEP $2] = 1
+        seen[$2] = 1; seen[$3] = 1
+        E++; up[E] = $2; down[E] = $3; scope[E] = $4
+    }
     END {
         for (x in seen) nodes[++N] = x
-        for (i = 1; i <= N; i++) for (j = 1; j <= N; j++)
+        for (i = 1; i <= N; i++) for (j = 1; j <= N; j++) {
             r[nodes[i] SUBSEP nodes[j]] = dep[nodes[i] SUBSEP nodes[j]]
-        for (k = 1; k <= N; k++) for (i = 1; i <= N; i++) for (j = 1; j <= N; j++)
+            mr[nodes[i] SUBSEP nodes[j]] = mdep[nodes[i] SUBSEP nodes[j]]
+        }
+        for (k = 1; k <= N; k++) for (i = 1; i <= N; i++) for (j = 1; j <= N; j++) {
             if (r[nodes[i] SUBSEP nodes[k]] && r[nodes[k] SUBSEP nodes[j]])
                 r[nodes[i] SUBSEP nodes[j]] = 1
-        for (m = 1; m <= M; m++)
-            if (!r[fp[m] SUBSEP fc[m]])
-                printf "!! order: %s depends on %s one-way — consider moving %s after %s\n", fc[m], fp[m], fc[m], fp[m]
+            if (mr[nodes[i] SUBSEP nodes[k]] && mr[nodes[k] SUBSEP nodes[j]])
+                mr[nodes[i] SUBSEP nodes[j]] = 1
+        }
+        for (e = 1; e <= E; e++) {
+            p = up[e]; c = down[e]
+            if (pos[p] < pos[c]) continue          # a forward edge: built in order
+            if (!r[p SUBSEP c]) {
+                printf "!! order: %s depends on %s one-way — move %s after %s\n", c, p, c, p
+                bad++
+            } else if (scope[e] == "main" && !mr[p SUBSEP c]) {
+                printf "!! order: %s depends on %s in production code, and %s depends back on %s only through tests — move %s before %s\n", c, p, p, c, p, c
+                bad++
+            }
+        }
+        exit (bad > 0)
     }' >&2
 }
 
 cmd_graph() {
     local check=0
     [ "${1:-}" = "--check" ] && check=1
-    local fresh stored
-    fresh="$(derive_edges)"
+    local scoped fresh stored
+    scoped="$(derive_scoped)"
+    fresh="$(printf '%s\n' "$scoped" | plain_edges)"
     stored="$(stored_edges)"
     if [ "$check" = 1 ]; then
         [ -f "$GRAPH_FILE" ] || { warn "no $GRAPH_FILE — run: ./cascade graph"; exit 3; }
@@ -866,12 +914,15 @@ cmd_graph() {
             exit 3
         fi
         note "dependency graph is current ($(printf '%s\n' "$fresh" | grep -c . ) edges)"
-        audit_order "$fresh"
+        audit_order "$scoped" || {
+            warn "the canonical order breaks its rule — fix repos_all() in ./cascade, then run: ./cascade graph"
+            exit 3
+        }
         return 0
     fi
     write_graph
     note "wrote $GRAPH_FILE ($(printf '%s\n' "$fresh" | grep -c .) edges) — review, then commit via the normal docs process"
-    audit_order "$fresh"
+    audit_order "$scoped" || warn "the canonical order breaks its rule — fix repos_all() in ./cascade, then run: ./cascade graph"
 }
 
 # ---------------------------------------------------------------------------
