@@ -156,8 +156,15 @@ and execute what it prints, in order:
   re-pinning with `./cascade refresh <repo>` once the upstream is fixed.
   The PR opens as a draft, because the organization's ruleset requests a
   Copilot review for every PR opened as ready, before CI has run. Once all its
-  checks pass, mark it ready (`gh pr ready <url>`), which requests that review
-  then, and enable auto-merge.
+  checks pass, `next` prints `READY:<repo>`.
+- `READY:<repo>` → `./cascade ready <repo>` — every check of the repo's draft
+  PR passed: it marks the PR ready for review (`gh pr ready`), which makes the
+  ruleset request that review now; then enable auto-merge. Until then `next`
+  prints `WAIT-REVIEW:<repo>`, and `status` says why: `draft, checks running`
+  (a draft with no checks reported yet counts as running) or
+  `draft, a check failed`, which needs a fix rather than a wait.
+  `./cascade ready` checks again and does nothing to a PR that isn't green.
+  `READY:config` does the same for the closing PR.
 - `FIX-PUBLISH:<repo>` → the repo's `publish.yml` run failed after its PR
   merged, or never started: GitHub can delay or drop a merge's push event, and
   an hour without a run counts as a failure. A run that fails midway may already have uploaded some modules, so
@@ -190,7 +197,9 @@ and execute what it prints, in order:
   `pre-pr`: `--ship` refuses uncommitted pin edits. Run again, it reuses the
   open closing PR. A closing PR opened by hand instead is recorded with
   `./cascade close --record <url>`: it must be a `config` PR, open or merged.
-  `next` then stops asking for `CLOSE`.
+  `next` then stops asking for `CLOSE`. The closing PR is a draft too: `next`
+  prints `WAIT-REVIEW:config` while its checks run, `READY:config` once they
+  pass, and `DONE` when it is ready for review or merged.
 
 Humans do exactly: review/merge PRs, resolve parks (`./cascade resume`), fix failed publishes, and
 acknowledge throttle halts. Everything else is the loop.

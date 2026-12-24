@@ -454,6 +454,41 @@ open_pr_url() { # <repo> <branch>
         2>/dev/null || true
 }
 
+# The repo's wave PR: the one `ship` recorded, or the open one from the wave branch.
+wave_pr_url() { # <wave> <repo>
+    local url
+    url="$(mget "$1" --arg r "$2" '.repos[$r].pr.url // empty')"
+    [ -n "$url" ] || url="$(open_pr_url "$2" "$(mget "$1" .branch)")"
+    printf '%s\n' "$url"
+}
+
+# How far a wave PR is on its way to review. A wave PR opens as a draft, because
+# the organization's ruleset requests a Copilot review for every PR opened as
+# ready, before CI has run; it is marked ready once all its checks pass.
+#   green    a draft whose checks all passed: mark it ready (`./cascade ready`)
+#   pending  a draft whose checks are still running, or not reported yet
+#   failing  a draft with a failed, cancelled, or timed-out check
+#   ready    no longer a draft: in review
+#   merged | closed | unknown (`gh` cannot read it)
+pr_readiness() { # <PR URL>
+    gh pr view "$1" --json state,isDraft,statusCheckRollup --jq '
+        if .state == "MERGED" then "merged"
+        elif .state == "CLOSED" then "closed"
+        elif (.isDraft | not) then "ready"
+        else [.statusCheckRollup[]?
+                | if .__typename == "StatusContext" then
+                      (if .state == "SUCCESS" then "pass"
+                       elif .state == "PENDING" or .state == "EXPECTED" then "pending"
+                       else "fail" end)
+                  elif .status != "COMPLETED" then "pending"
+                  elif .conclusion == "SUCCESS" or .conclusion == "NEUTRAL" or .conclusion == "SKIPPED" then "pass"
+                  else "fail" end] as $b
+             | if ($b | index("fail")) != null then "failing"
+               elif ($b | length) == 0 or ($b | index("pending")) != null then "pending"
+               else "green" end
+        end' 2>/dev/null || echo unknown
+}
+
 # File.kt -> repo (reverse of repo_pin_file); empty when not a repo pin file.
 pin_file_repo() { # <File.kt>
     local r
@@ -1470,9 +1505,19 @@ cmd_status() {
                 [ "$upst" = parked ] && blocked="blocked by $up"
             done
         fi
-        mset "$wave" '.repos[$r].state = $s' --arg r "$repo" --arg s "$st"
+        # How far an open wave PR is on its way to review, for `next` (READY).
+        local readiness=""
+        [ "$st" = pr-open ] && readiness="$(pr_readiness "$(wave_pr_url "$wave" "$repo")")"
+        mset "$wave" '.repos[$r].state = $s | .repos[$r].pr_readiness = (if $p == "" then null else $p end)' \
+            --arg r "$repo" --arg s "$st" --arg p "$readiness"
         local note
         note="$(mget "$wave" --arg r "$repo" '.repos[$r].parked // ""')"
+        case "$readiness" in
+            green)   note="draft, all checks passed — next: ./cascade ready $repo" ;;
+            pending) note="draft, checks running" ;;
+            failing) note="draft, a check failed — see: gh pr checks $(wave_pr_url "$wave" "$repo")" ;;
+            ready)   note="in review" ;;
+        esac
         [ "$st" = publish-failed ] && note="publish run failed: $(publish_verdict "$wave" "$repo" | cut -d' ' -f2)"
         [ "$st" = collision ] \
             && note="$BASE took this version first — merge $BASE, then: ./cascade refresh $repo"
@@ -1539,7 +1584,14 @@ cmd_next() {
                 done
                 if [ "$upok" = 1 ]; then actions="$actions SHIP:$repo"
                 else actions="$actions WAIT-UPSTREAM:$repo"; fi ;;
-            pr-open)  actions="$actions WAIT-REVIEW:$repo" ;;
+            # A draft whose checks all passed is marked ready, which requests
+            # the review; until then, and after, the PR waits for its review.
+            pr-open)
+                if [ "$(mget "$wave" --arg r "$repo" '.repos[$r].pr_readiness // empty')" = green ]; then
+                    actions="$actions READY:$repo"
+                else
+                    actions="$actions WAIT-REVIEW:$repo"
+                fi ;;
             merged)   actions="$actions WAIT-PUBLISH:$repo" ;;
             # The publish run failed after the merge; a human fixes the build
             # and publishes a new version. Downstream repos keep waiting.
@@ -1552,8 +1604,17 @@ cmd_next() {
         esac
     done
     if [ "$done_all" = 1 ]; then
-        if [ "$(mget "$wave" '.closing_pr // empty')" = "" ]; then actions="CLOSE"
-        else actions="DONE"; fi
+        local closing; closing="$(mget "$wave" '.closing_pr // empty')"
+        if [ -z "$closing" ]; then
+            actions="CLOSE"
+        else
+            # The closing PR opens as a draft too.
+            case "$(pr_readiness "$closing")" in
+                green)           actions="READY:config" ;;
+                pending|failing) actions="WAIT-REVIEW:config" ;;
+                *)               actions="DONE" ;;
+            esac
+        fi
     fi
     [ -z "$actions" ] && actions="WAIT"
     if [ "$json" = 1 ]; then
@@ -2178,6 +2239,37 @@ cmd_buildscript_base() {
 }
 
 # ---------------------------------------------------------------------------
+# ready — mark a draft wave PR ready for review once its checks pass
+# ---------------------------------------------------------------------------
+
+# `next` prints READY:<repo> (READY:config for the closing PR) when a draft's
+# checks have all passed. Marking it ready makes the ruleset request the Copilot
+# review then, after CI, and never before (see pr_readiness).
+cmd_ready() {
+    local target="${1:?usage: cascade ready <repo> | config}" wave url
+    wave="$(active_wave)"
+    if [ "$target" = config ]; then
+        url="$(mget "$wave" '.closing_pr // empty')"
+        [ -n "$url" ] || die "no closing PR recorded — run: ./cascade close"
+    else
+        mget "$wave" --arg r "$target" '.repos[$r] // empty' | grep -q . \
+            || die "$target is not a repository of wave $wave"
+        url="$(wave_pr_url "$wave" "$target")"
+        [ -n "$url" ] || die "$target has no wave PR — run: ./cascade ship $target"
+    fi
+    case "$(pr_readiness "$url")" in
+        green)
+            gh pr ready "$url"
+            note "marked ready for review: $url" ;;
+        ready|merged) note "$url is not a draft — nothing to do" ;;
+        pending) warn "waiting: checks still running on $url"; exit 4 ;;
+        failing) warn "a check failed on $url — inspect it: gh pr checks $url"; exit 3 ;;
+        closed)  die "$url is closed" ;;
+        *)       die "cannot read $url — check: gh auth status" ;;
+    esac
+}
+
+# ---------------------------------------------------------------------------
 # await — background watcher: exit 0 the moment the action set changes
 # ---------------------------------------------------------------------------
 
@@ -2371,6 +2463,7 @@ case "$CMD" in
     park)    cmd_park "$@" ;;
     resume)  cmd_resume "$@" ;;
     buildscript-base) cmd_buildscript_base "$@" ;;
+    ready)   cmd_ready "$@" ;;
     await)   cmd_await "$@" ;;
     close)   cmd_close "$@" ;;
     *) cat <<EOF
@@ -2381,6 +2474,7 @@ wave:      graph [--check] | plan --kind <k> [...] | status | next [--json]
 per repo:  prep <repo> | build <repo> | ship <repo> | refresh <repo>
            park <repo> --reason "..." | resume <repo>
            buildscript-base <repo> follow | keep --reason "..."
+           ready <repo> | ready config
 
 See docs/rollout/rebuild.md for the playbook and docs/dependency-graph.md
 for the build-order contract.
