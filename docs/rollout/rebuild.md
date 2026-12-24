@@ -129,7 +129,7 @@ and execute what it prints, in order:
   Compiler's `fallbackVersion`, and Validation's `compilerVersion`, which
   replaced its `version` in config#872. The published floors
   (`versionForBuildScript`, `dogfoodingVersion`, `fallbackDfVersion`) are left
-  to `close`. Neither step moves a nested object such as
+  to `close`. Neither `prep` nor `close` moves a nested object such as
   `ToolBase.JavadocFilter`, which versions another artifact, or
   `Validation.runtimeVersion`, which `validation-runtime` versions on a line of
   its own. Every moved pin is recorded in the manifest's `pin_vector`, and
@@ -150,11 +150,13 @@ and execute what it prints, in order:
   gate (the upstream has not re-bumped since this repo pinned it, the registry
   serves its version *and* the upstream's wave PR for it has merged, and its
   `publish.yml` run for the merge commit succeeded), floor gate (every version
-  the repo pins — forward upstreams *and* published floors — proven in the
-  registry, derived from the pin files by content, since floors never appear in
-  the manifest), drift gate, push, PR. Exit 4 means an upstream is not
-  published yet: wait, don't force. Exit 3 from the upstream gate (the upstream
-  re-bumped, collided with the base branch, or failed to publish) means
+  the repo pins of an artifact the cascade tracks — forward upstreams *and*
+  published floors — proven in the registry, derived from the pin files by
+  content, since floors never appear in the manifest; `Validation.runtimeVersion`
+  has no owner in the cascade yet, so it is not checked), drift gate, push, PR.
+  Exit 4 means an upstream is not published yet: wait, don't force. Exit 3
+  from the upstream gate (the upstream re-bumped, collided with the base
+  branch, or failed to publish) means
   re-pinning with `./cascade refresh <repo>` once the upstream is fixed.
   The PR opens as a draft, because the organization's ruleset requests a
   Copilot review for every PR opened as ready, before CI has run. Once all its
@@ -201,9 +203,10 @@ and execute what it prints, in order:
   opened by hand instead is recorded with `./cascade close --record <url>`: it
   must be a `config` PR, open or merged. `next` then stops asking for `CLOSE`.
   The closing PR is a draft too: `next` prints `WAIT-REVIEW:config` while its
-  checks run (or while `gh` cannot read it), `READY:config` once they pass, and
-  `DONE` when it is ready for review or merged. A closing PR closed without
-  merging recorded no vector, so `next` asks for `CLOSE` again.
+  checks run or after one fails (or while `gh` cannot read it), `READY:config`
+  once they pass, and `DONE` when it is ready for review or merged. A closing
+  PR closed without merging recorded no vector, so `next` asks for `CLOSE`
+  again.
 
 A park holds every repository that depends on the parked one, directly or
 through others: `next` prints no action for them, and `./cascade status` shows

@@ -258,7 +258,8 @@ repo_pin_file() {
 # `validation` pins its compiler as `compilerVersion`, which replaced `version`
 # (config#872). The `runtimeVersion` beside it pins the runtime, which the
 # `validation-runtime` repository versions on a line of its own, so no wave of
-# `validation` moves it; that repository's entry owns it.
+# `validation` moves it. It will belong to that repository's entry once
+# `cascade` has one.
 repo_track_constants() {
     case "$1" in
         compiler) echo "fallbackVersion" ;;
@@ -505,9 +506,10 @@ pin_file_repo() { # <File.kt>
 # floor raised past the registry -- while CI resolves from the registry alone
 # and would fail to resolve it. Only top-level constants are read: a nested
 # object (e.g. ToolBase.JavadocFilter) versions a different artifact and would
-# be probed under the wrong marker. So is a constant the file's repo does not
-# own (`repo_vector_constants`): `Validation.runtimeVersion` versions the
-# runtime, not `validation`'s marker.
+# be probed under the wrong marker. A constant that the file's repo does not own
+# (`repo_vector_constants`) is skipped for the same reason:
+# `Validation.runtimeVersion` versions the runtime, not the artifact that marks
+# `validation`.
 unpublished_pins() { # <repo> -> "<upstream> <version> <File.kt>:<constant>" lines
     local dir="$SUMMIT/$1" pf base up owned line c v cache
     cache="$(mktemp)"
