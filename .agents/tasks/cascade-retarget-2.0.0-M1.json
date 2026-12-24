@@ -499,7 +499,7 @@
         "group_path": "io/spine",
         "artifact": "spine-core"
       },
-      "state": "published-local",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -537,7 +537,7 @@
         "group_path": "io/spine",
         "artifact": "spine-rdbms"
       },
-      "state": "pr-ready",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
@@ -545,12 +545,15 @@
         "core-jvm-compiler": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 0,
+      "adapt_rounds": 1,
       "built": {
-        "head": "348193bf6f220dc90eab99144628a365af0fbcc1",
-        "at": "2026-12-22T18:31:15Z"
+        "head": "8fc66e085cf23d30df223e2befb2634063e2beed",
+        "at": "2026-12-24T16:51:07Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/jdbc-storage/pull/190",
+        "head": "8fc66e085cf23d30df223e2befb2634063e2beed"
+      },
       "parked": null
     },
     "gcloud-jvm": {
@@ -570,7 +573,7 @@
         "group_path": "io/spine/gcloud",
         "artifact": "spine-datastore"
       },
-      "state": "pr-ready",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -582,10 +585,10 @@
         "testlib": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 0,
+      "adapt_rounds": 2,
       "built": {
-        "head": "532b7fb8a0f590a21a7d99ed0fe1334fbb1ba0de",
-        "at": "2026-12-22T18:49:03Z"
+        "head": "1adb920efbb8e9c8c01e26178bd13c6d4664020a",
+        "at": "2026-12-24T16:54:35Z"
       },
       "pr": null,
       "parked": null
@@ -606,7 +609,7 @@
         "group_path": "io/spine/delivery",
         "artifact": "spine-delivery-server"
       },
-      "state": "pr-ready",
+      "state": "published-local",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "compiler": "2.0.0-M1",
@@ -617,10 +620,10 @@
         "time": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 1,
+      "adapt_rounds": 3,
       "built": {
-        "head": "591f254de5d9942396f08cff6ae03664dd09d3f3",
-        "at": "2026-12-22T18:05:18Z"
+        "head": "adbe8b3aeda11b894cc7a0471ae602074dd5570e",
+        "at": "2026-12-24T17:05:30Z"
       },
       "pr": null,
       "parked": null
