@@ -352,7 +352,7 @@
         "group_path": "io/spine",
         "artifact": "spine-base-types"
       },
-      "state": "pr-ready",
+      "state": "pr-open",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -363,12 +363,12 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "208920a2311e0eafd6f4d6260ddc7480b02147f5",
-        "at": "2026-12-22T17:52:11Z"
+        "head": "c7ddaf51bfc1b0aeea59b898ffd163484435cb00",
+        "at": "2026-12-24T01:39:51Z"
       },
       "pr": {
         "url": "https://github.com/SpineEventEngine/base-types/pull/59",
-        "head": "208920a2311e0eafd6f4d6260ddc7480b02147f5"
+        "head": "c7ddaf51bfc1b0aeea59b898ffd163484435cb00"
       },
       "parked": null
     },
@@ -385,7 +385,7 @@
         "group_path": "io/spine",
         "artifact": "spine-change"
       },
-      "state": "pr-ready",
+      "state": "pr-open",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -395,8 +395,8 @@
       },
       "adapt_rounds": 1,
       "built": {
-        "head": "8af69b5f934c11db3c160c8b082b2422231fbbf0",
-        "at": "2026-12-22T17:52:34Z"
+        "head": "0cb652481a3fec3c1b82540f470e7102dd5ec266",
+        "at": "2026-12-24T01:40:29Z"
       },
       "pr": {
         "url": "https://github.com/SpineEventEngine/change/pull/12",
@@ -421,7 +421,7 @@
         "group_path": "io/spine",
         "artifact": "spine-time"
       },
-      "state": "pr-ready",
+      "state": "pr-open",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -435,8 +435,8 @@
       },
       "adapt_rounds": 0,
       "built": {
-        "head": "b73b20a0aac1695e86d93f88335bb2f401ca78a8",
-        "at": "2026-12-22T17:53:46Z"
+        "head": "b05021d85aa16423b5f531a162c197bc52d86dfe",
+        "at": "2026-12-24T01:42:10Z"
       },
       "pr": {
         "url": "https://github.com/SpineEventEngine/time/pull/206",
@@ -459,7 +459,7 @@
         "group_path": "io/spine",
         "artifact": "spine-money"
       },
-      "state": "pr-ready",
+      "state": "pr-open",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "base-libraries": "2.0.0-M1",
@@ -469,10 +469,10 @@
         "testlib": "2.0.0-M1",
         "validation": "2.0.0-M1"
       },
-      "adapt_rounds": 1,
+      "adapt_rounds": 2,
       "built": {
-        "head": "11c6961901038f4d7bb25edf8b2871882c8f15e2",
-        "at": "2026-12-22T17:54:05Z"
+        "head": "237c5e984f6be291502be32b7186b06d1b27a0e1",
+        "at": "2026-12-24T01:44:49Z"
       },
       "pr": {
         "url": "https://github.com/SpineEventEngine/money/pull/35",
