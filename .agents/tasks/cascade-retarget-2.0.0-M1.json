@@ -398,7 +398,10 @@
         "head": "8af69b5f934c11db3c160c8b082b2422231fbbf0",
         "at": "2026-12-22T17:52:34Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/change/pull/12",
+        "head": "8af69b5f934c11db3c160c8b082b2422231fbbf0"
+      },
       "parked": null
     },
     "time": {
