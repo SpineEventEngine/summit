@@ -474,7 +474,10 @@
         "head": "11c6961901038f4d7bb25edf8b2871882c8f15e2",
         "at": "2026-12-22T17:54:05Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/money/pull/35",
+        "head": "11c6961901038f4d7bb25edf8b2871882c8f15e2"
+      },
       "parked": null
     },
     "core-jvm": {
