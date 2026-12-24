@@ -438,7 +438,10 @@
         "head": "b73b20a0aac1695e86d93f88335bb2f401ca78a8",
         "at": "2026-12-22T17:53:46Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/time/pull/206",
+        "head": "b73b20a0aac1695e86d93f88335bb2f401ca78a8"
+      },
       "parked": null
     },
     "money": {
