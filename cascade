@@ -1444,9 +1444,16 @@ apply_edit() { # <wave> <repo>  (cwd: the repo, on the wave branch)
         note "copyright headers already updated on this branch — skipping"
         return 0
     fi
-    [ -f "$COPYRIGHT_PROFILE_FILE" ] \
-        || git -C "$SUMMIT/config" show "origin/$BASE:$COPYRIGHT_PROFILE_FILE" > "$COPYRIGHT_PROFILE_FILE" \
-        || die "cannot read $COPYRIGHT_PROFILE_FILE from config's origin/$BASE"
+    # Through a temporary file: a failed `git show` must not leave an empty
+    # profile behind, which the next run would take for the real one.
+    local added_profile=0
+    if [ ! -f "$COPYRIGHT_PROFILE_FILE" ]; then
+        git -C "$SUMMIT/config" show "origin/$BASE:$COPYRIGHT_PROFILE_FILE" > "$COPYRIGHT_PROFILE_FILE.tmp" \
+            || { rm -f "$COPYRIGHT_PROFILE_FILE.tmp"
+                 die "cannot read $COPYRIGHT_PROFILE_FILE from config's origin/$BASE"; }
+        mv "$COPYRIGHT_PROFILE_FILE.tmp" "$COPYRIGHT_PROFILE_FILE"
+        added_profile=1
+    fi
     local def; def="$(copyright_default .)"
     if [ "$def" = "TeamDev Open-Source" ]; then
         sed_inplace "s/\"TeamDev Open-Source\"/\"$COPYRIGHT_PROFILE\"/g" "$COPYRIGHT_SETTINGS"
@@ -1454,9 +1461,13 @@ apply_edit() { # <wave> <repo>  (cwd: the repo, on the wave branch)
         def="$(copyright_default .)"
     fi
     if [ "$def" != "$COPYRIGHT_PROFILE" ]; then
+        # Leave the tree as it was: an untracked profile, or an uncommitted
+        # edit, would stop the next prep at its clean-tree check.
         git checkout -q -- .idea/copyright 2>/dev/null || true
+        [ "$added_profile" = 0 ] || rm -f "$COPYRIGHT_PROFILE_FILE"
         warn "$repo defaults to the copyright profile '${def:-<none>}' — choosing its notice is a human decision."
-        warn "Set $COPYRIGHT_SETTINGS (or --exclude the repo), then: ./cascade prep $repo"
+        warn "Set the default in $COPYRIGHT_SETTINGS and commit it on the wave branch, then: ./cascade prep $repo"
+        warn "Or leave the repo out of the wave: ./cascade park $repo --reason \"<why>\""
         exit 3
     fi
     local out
@@ -1495,13 +1506,15 @@ cmd_prep() {
     # moves the recorded pointers but not the checkouts (a false "working tree not
     # clean" error below), and an uninitialized `config` would be mistaken for a repo
     # that does not consume it. Edits inside a submodule survive the update and still
-    # stop the prep below.
+    # stop the prep below. `--checkout` overrides the `update = merge` that consumers
+    # set for `.agents/shared`: a merge would leave a checkout that is ahead of the
+    # recorded commit where it is, and the tree would still not be clean.
     local managed
     managed="$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null \
                | awk '{print $2}' | grep -xE 'config|\.agents/shared' || true)"
     if [ -n "$managed" ]; then
         # shellcheck disable=SC2086 # The two paths hold no spaces.
-        git submodule update --init --recursive --quiet -- $managed
+        git submodule update --init --recursive --checkout --quiet -- $managed
     fi
 
     # ./config/pull — commit only what it actually changed. A repo that does not
@@ -1624,10 +1637,11 @@ BASE_PIN_FILE='buildSrc/src/main/kotlin/io/spine/dependency/local/Base.kt'
 
 # Files of the repo's own build that read the build-script pin of Base. The
 # definitions in `Base.kt` and in config's `DependencyResolution.kt` do not
-# count; a call of `forceBaseInProtoTasks()` does. Never fails: a no-match
-# `git grep` exits 1.
+# count; a call of `forceBaseInProtoTasks()` does. The names must be qualified
+# with `Base.`: `Annotations.kt` declares its own `versionForBuildScript`, which
+# is not the Base pin. Never fails: a no-match `git grep` exits 1.
 buildscript_base_readers() { # (cwd: the repo)
-    git grep -lE '[Bb]ase\.(lib|annotations)ForBuildScript|versionForBuildScript|forceBaseInProtoTasks\(\)' \
+    git grep -lE '[Bb]ase\.(lib|annotations|version)ForBuildScript|forceBaseInProtoTasks\(\)' \
         -- '*.kt' '*.kts' ":!$BASE_PIN_FILE" ':!buildSrc/src/main/kotlin/DependencyResolution.kt' \
         || true
 }
