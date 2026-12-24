@@ -5,8 +5,8 @@
 	path = core-jvm
 	url = https://github.com/SpineEventEngine/core-jvm.git
 [submodule "validation"]
-	path = validation
-	url = https://github.com/SpineEventEngine/validation.git
+	path = validation-compiler
+	url = https://github.com/SpineEventEngine/validation-compiler.git
 [submodule "tool-base"]
 	path = tool-base
 	url = https://github.com/SpineEventEngine/tool-base.git
@@ -73,3 +73,6 @@
 [submodule "annotations"]
 	path = annotations
 	url = https://github.com/SpineEventEngine/annotations.git
+[submodule "validation-runtime"]
+	path = validation-runtime
+	url = https://github.com/SpineEventEngine/validation-runtime.git

@@ -149,15 +149,18 @@ version_order() { # <a> <b>
 # the next wave — exactly the generation-lag pattern the repos already live by.
 # The rule: a repo comes after everything it depends on, so repos that depend
 # on no others come first. Inside a cycle, a repo whose remaining dependencies
-# are test-only or build-time goes first (neither is declared in a POM). So
-# libraries come before the tools, except in the one production cycle that is
-# left, around `compiler` and `validation`; docs/libraries-first.md tells how to
-# remove it. `graph --check` enforces the rule (see audit_order).
+# are test-only or build-time goes first (neither is declared in a POM). So the
+# libraries that the tools use in production code come before those tools. One
+# production cycle is left, because `time` holds tool modules that use `compiler`
+# and `validation-compiler`; they also keep `ProtoTap` before `time`.
+# docs/libraries-first.md tells how to remove the cycle.
+# `graph --check` enforces the rule (see audit_order).
 # Changing this order is a reviewed change to docs/dependency-graph.md.
 repos_all() {
     echo "annotations reflect logging base-libraries dokka-tools testlib tool-base \
-ProtoTap compiler validation base-types time change core-jvm \
-core-jvm-compiler money jdbc-storage gcloud-jvm delivery BuildSpeed"
+ProtoTap validation-runtime base-types time change core-jvm \
+compiler validation-compiler core-jvm-compiler \
+money jdbc-storage gcloud-jvm delivery BuildSpeed"
 }
 
 # Position of a repo in the canonical order (1-based; 0 = unknown).
@@ -186,7 +189,9 @@ excluded_reason() {
 }
 
 # io.spine.dependency.local object -> owning repo. `Spine` carries only group
-# constants and maps to nothing.
+# constants and maps to nothing. `ValidationRuntime` is not an object of `config`:
+# it stands for the `runtime*` members of `Validation`, whose artifact comes from
+# a repo of its own (see `canonical` in derive_scoped).
 obj_to_repo() {
     case "$1" in
         Annotations) echo annotations ;;
@@ -202,7 +207,8 @@ obj_to_repo() {
         TestLib) echo testlib ;;
         Time) echo time ;;
         ToolBase) echo tool-base ;;
-        Validation) echo validation ;;
+        Validation) echo validation-compiler ;;
+        ValidationRuntime) echo validation-runtime ;;
         *) echo "" ;;
     esac
 }
@@ -226,7 +232,8 @@ obj_of_alias() {
     esac
 }
 
-# repo -> pin file (relative to a consumer's buildSrc local/ dir).
+# repo -> pin file (relative to a consumer's buildSrc local/ dir). Two repos share
+# `Validation.kt`; repo_vector_constants tells which constants belong to each.
 repo_pin_file() {
     case "$1" in
         annotations) echo Annotations.kt ;;
@@ -243,7 +250,7 @@ repo_pin_file() {
         testlib) echo TestLib.kt ;;
         time) echo Time.kt ;;
         tool-base) echo ToolBase.kt ;;
-        validation) echo Validation.kt ;;
+        validation-compiler|validation-runtime) echo Validation.kt ;;
         *) echo "" ;;
     esac
 }
@@ -255,15 +262,14 @@ repo_pin_file() {
 # advanced only by `close`, when the wave's versions are provably published.
 # A pin file declares at least one of the repo's constants; one it lacks is
 # skipped (a repo whose `buildSrc` predates a rename has the old name).
-# `validation` pins its compiler as `compilerVersion`, which replaced `version`
-# (config#872). The `runtimeVersion` beside it pins the runtime, which the
-# `validation-runtime` repository versions on a line of its own, so no wave of
-# `validation` moves it. It will belong to that repository's entry once
-# `cascade` has one.
+# `Validation.kt` pins two repos: `compilerVersion` is the version of
+# `validation-compiler`, which was `version` before config#872, and
+# `runtimeVersion` is the one of `validation-runtime`.
 repo_track_constants() {
     case "$1" in
         compiler) echo "fallbackVersion" ;;
-        validation) echo "compilerVersion version" ;;
+        validation-compiler) echo "compilerVersion version" ;;
+        validation-runtime) echo "runtimeVersion" ;;
         *) echo "version" ;;
     esac
 }
@@ -295,7 +301,8 @@ repo_meta() {
         tool-base)         echo "io/spine/tools|jvm-tools|versionToPublish|library|gcar" ;;
         ProtoTap)          echo "io/spine/tools|prototap-gradle-plugin|versionToPublish|library|gcar" ;;
         compiler)          echo "io/spine/tools|compiler-jvm|compilerVersion|library|gcar" ;;
-        validation)        echo "io/spine/tools|validation-java|validationVersion|library|gcar" ;;
+        validation-compiler) echo "io/spine/tools|validation-java|validationVersion|library|gcar" ;;
+        validation-runtime) echo "io/spine|spine-validation-runtime|versionToPublish|library|gcar" ;;
         core-jvm-compiler) echo "io/spine/tools|core-jvm-gradle-plugin|coreJvmCompilerVersion|library|gcar" ;;
         core-jvm)          echo "io/spine|spine-core|versionToPublish|library|gcar" ;;
         jdbc-storage)      echo "io/spine|spine-rdbms|versionToPublish|library|gcar" ;;
@@ -490,13 +497,14 @@ pr_readiness() { # <PR URL>
         end' 2>/dev/null || echo unknown
 }
 
-# File.kt -> repo (reverse of repo_pin_file); empty when not a repo pin file.
-pin_file_repo() { # <File.kt>
+# The repo whose version a constant of a pin file carries; empty when the file is
+# not a repo pin file, or when no repo owns the constant (`repo_vector_constants`).
+pin_constant_repo() { # <File.kt> <constant>
     local r
     for r in $(repos_all); do
-        [ "$(repo_pin_file "$r")" = "$1" ] && { echo "$r"; return; }
+        [ "$(repo_pin_file "$r")" = "$1" ] || continue
+        case " $(repo_vector_constants "$r") " in *" $2 "*) echo "$r"; return ;; esac
     done
-    echo ""
 }
 
 # Versions this repo pins in its own local pin files that the registry does NOT
@@ -506,24 +514,20 @@ pin_file_repo() { # <File.kt>
 # floor raised past the registry -- while CI resolves from the registry alone
 # and would fail to resolve it. Only top-level constants are read: a nested
 # object (e.g. ToolBase.JavadocFilter) versions a different artifact and would
-# be probed under the wrong marker. A constant that the file's repo does not own
-# (`repo_vector_constants`) is skipped for the same reason:
-# `Validation.runtimeVersion` versions the runtime, not the artifact that marks
-# `validation`.
+# be probed under the wrong marker. For the same reason each constant is probed
+# for the repo that owns it (`pin_constant_repo`), and skipped when none does.
 unpublished_pins() { # <repo> -> "<upstream> <version> <File.kt>:<constant>" lines
-    local dir="$SUMMIT/$1" pf base up owned line c v cache
+    local dir="$SUMMIT/$1" pf base up line c v cache
     cache="$(mktemp)"
     for pf in "$dir"/buildSrc/src/main/kotlin/io/spine/dependency/local/*.kt; do
         [ -f "$pf" ] || continue
         base="$(basename "$pf")"
-        up="$(pin_file_repo "$base")"
-        { [ -n "$up" ] && [ -n "$(meta_group "$up")" ]; } || continue
-        owned=" $(repo_vector_constants "$up") "
         { grep -E "^    (private |internal |const |override )*val ($PIN_CONSTANTS)(: String)? *= *\"" "$pf" || true; } \
         | while IFS= read -r line; do
             c="$(printf '%s' "$line" | sed -E 's/.*val ([A-Za-z]+).*/\1/')"
-            case "$owned" in *" $c "*) ;; *) continue ;; esac
             v="$(printf '%s' "$line" | sed -E 's/.*"([^"]+)".*/\1/')"
+            up="$(pin_constant_repo "$base" "$c")"
+            { [ -n "$up" ] && [ -n "$(meta_group "$up")" ]; } || continue
             grep -qx "$up $v OK" "$cache" 2>/dev/null && continue
             if grep -qx "$up $v NO" "$cache" 2>/dev/null; then
                 printf '%s %s %s:%s\n' "$up" "$v" "$base" "$c"; continue
@@ -582,7 +586,7 @@ derive_scoped() {
     for repo in $(repos_all); do
         [ -d "$SUMMIT/$repo" ] || continue
         # The repo's own nested submodules are other repositories' content
-        # (validation/docs/_time is the vendored `time` repo) — never scan them.
+        # (validation-compiler/docs/_time is the vendored `time` repo) — never scan them.
         subpaths="$(git config -f "$SUMMIT/$repo/.gitmodules" --get-regexp '\.path$' 2>/dev/null | awk '{print $2}')"
         files=""
         for f in "$SUMMIT/$repo"/build.gradle.kts \
@@ -614,6 +618,10 @@ derive_scoped() {
                    if grep -qE 'io\.spine\.dependency\.local\.Base([^A-Za-z]|$)' $files 2>/dev/null; then
                        echo Annotations
                    fi
+                   # `Validation` names the artifacts of two repos, too.
+                   if grep -qE 'io\.spine\.dependency\.local\.Validation([^A-Za-z]|$)' $files 2>/dev/null; then
+                       echo ValidationRuntime
+                   fi
                  } | sort -u)"
         # Block-aware classification: a reference creates an edge only where
         # it is a declared dependency. References inside version-management
@@ -622,9 +630,9 @@ derive_scoped() {
         # pin versions of artifacts that may not occur in this project at all
         # (proven by ProtoTap, whose force list names the Compiler while its
         # dependencies blocks never do). Neither does an `Obj.group to Obj.artifact`
-        # pair: it names a module to exclude (see validation/java-bundle). Bare `Obj.member,` lines inside a
-        # `dependencies { listOf(...) }` are real declarations (see
-        # compiler/api) and default to main scope.
+        # pair: it names a module to exclude (see validation-compiler/java-bundle).
+        # Bare `Obj.member,` lines inside a `dependencies { listOf(...) }` are real
+        # declarations (see compiler/api) and default to main scope.
         for o in $objs; do
             up="$(obj_to_repo "$o")"
             [ -n "$up" ] && [ "$up" != "$repo" ] || continue
@@ -637,6 +645,10 @@ derive_scoped() {
                 function canonical(s) {
                     gsub(/Base\.annotationsForBuildScript/, "Annotations.libForBuildScript", s)
                     gsub(/Base\.annotations/, "Annotations.lib", s)
+                    # `Validation.runtime` and its kin (`runtimeModule`,
+                    # `runtimeVersion`) come from `validation-runtime`, the other
+                    # members from `validation-compiler`.
+                    gsub(/Validation\.runtime/, "ValidationRuntime.runtime", s)
                     return s
                 }
                 {
@@ -804,7 +816,7 @@ artifacts flowing into their consumers — and says so in place.
 The raw dependency relation is **cyclic**, because the SDK is self-hosting:
 `tool-base` depends on `base-libraries` (its API uses `spine-base` types), while
 the build of `base-libraries` applies Gradle plugins published by `tool-base`;
-`compiler` and `validation` depend on each other even in production code. Taken
+`compiler` and `time` depend on each other even in production code. Taken
 literally, neither member of such a pair could ever be built first.
 
 The cycles resolve because the two directions of a mutual pair are satisfied
@@ -824,18 +836,18 @@ be built against a previously published version of another, and the order
 chooses which by these rules, in turn:
 
 1. **Tests and builds lag first.** A repository whose remaining dependencies in
-   the cycle are test-only is built first: only its tests use the previous
-   generation, and tests reach no published POM. That is why `reflect`, whose only
-   dependency is a test-scope one on `testlib`, comes before `base-libraries`,
-   whose `spine-base` and `spine-environment` use `spine-reflect` in
-   production code. For the same reason `annotations`, which has no production
-   dependencies on other repositories, is the first of all, and `logging`,
-   which needs only `annotations` and `reflect` in production code, comes
-   before `base-libraries`.
-   The same holds for build-time dependencies: a Gradle plugin on the
-   build-script classpath, or a code generator, is not declared in the POMs.
-   Libraries use `core-jvm-compiler` only this way, while it uses `time` and
-   `core-jvm` in production code. So the libraries come first, though they
+   the cycle are test-only or build-time is built first: only its tests or its
+   build use the previous generation, and neither reaches a published POM.
+   That is why `reflect`, whose only dependency is a test-scope one on
+   `testlib`, comes before `base-libraries`, whose `spine-base` and
+   `spine-environment` use `spine-reflect` in production code. For the same
+   reason `annotations`, which has no production dependencies on other
+   repositories, is the first of all, and `logging`, which needs only
+   `annotations` and `reflect` in production code, comes before
+   `base-libraries`.
+   A build-time dependency is a Gradle plugin on the build-script classpath, or
+   a code generator. `time` and `core-jvm` use `core-jvm-compiler` only this way,
+   while it uses them in production code. So they come before it, though they
    apply the plugin it publishes.
 2. **Production cycles follow a convention.** Which member of a genuinely
    mutual pair counts as "earlier" is not a derivable fact, so it is recorded
@@ -846,14 +858,15 @@ fails when the order places a repository before one it depends on one-way, or
 lets a production dependency lag where the provider depends back only in tests
 or at build time.
 
-One production cycle is left. `compiler` uses `time`, `core-jvm`, and the
-Validation runtime. In turn, `time` and `core-jvm` use this runtime, which
-the `validation` repository publishes, and `time` also publishes two extensions
-of the tools. In this cycle `compiler` and `validation` come first, so `compiler`
-is built against the previous generation of the libraries, and in a release wave
-its POMs depend on snapshots. This follows from where the modules live, and is
-not a goal: [`libraries-first.md`](libraries-first.md) describes the moves that
-remove the cycle and let all the libraries be released before the tools.
+One production cycle is left. `compiler` uses `time` in production code, while
+`time` also publishes tools: its Gradle plugin uses `compiler`, and its extension
+of the Validation compiler uses `compiler` and `validation-compiler`. In this cycle
+`time` comes first, so only these tools of `time` use the previous generation of
+the other tools in production code. In a release wave, the POM of the Time Gradle plugin
+depends on a snapshot of `compiler`, while no POM of a library does. The tests of
+the same extension use `ProtoTap`, which is why `ProtoTap` comes before `time`,
+ahead of the other tools. This is not a goal: [`libraries-first.md`](libraries-first.md)
+tells how to remove the cycle.
 
 EOF
         i=1
@@ -1010,10 +1023,10 @@ EOF
 #    being placed before tool-base.)
 #  - C depends on P in production code, and P reaches C back only through
 #    test or build-time dependencies: P belongs before C, so that only the
-#    tests or the build of P use the previous generation of C. Otherwise C's published POMs depend on the
-#    previous generation of P, a snapshot in a release wave. (This check
-#    catches base-libraries placed before reflect, and core-jvm-compiler
-#    placed before core-jvm.)
+#    tests or the build of P use the previous generation of C. Otherwise C's
+#    published POMs depend on the previous generation of P, a snapshot in a
+#    release wave. (This check catches base-libraries placed before reflect,
+#    and core-jvm-compiler placed before core-jvm.)
 # Production-scope cycles remain; their floor edges are the documented lag.
 # Returns non-zero when anything is reported.
 audit_order() { # $1: scoped "up down scope" relation
@@ -1923,10 +1936,11 @@ cmd_prep() {
         mset "$wave" '.repos[$r].pin_vector[$u] = $v' --arg r "$repo" --arg u "$up" --arg v "$upver"
         pinned="$pinned$up "
     done
-    for pf in buildSrc/src/main/kotlin/io/spine/dependency/local/*.kt; do
+    for up in $(repos_all); do
+        [ "$up" != "$repo" ] || continue
+        [ -n "$(repo_pin_file "$up")" ] || continue
+        pf="buildSrc/src/main/kotlin/io/spine/dependency/local/$(repo_pin_file "$up")"
         [ -f "$pf" ] || continue
-        up="$(pin_file_repo "$(basename "$pf")")"
-        { [ -n "$up" ] && [ "$up" != "$repo" ]; } || continue
         case "$pinned" in *" $up "*) continue ;; esac
         follows_wave "$wave" "$repo" "$up" || continue
         upver="$(wave_version_of "$wave" "$up" "$branch")"

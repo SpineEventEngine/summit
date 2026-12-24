@@ -134,15 +134,14 @@ and execute what it prints, in order:
   moves when the wave builds its artifact earlier in the wave's order and no
   park holds it; one outside the wave, or later in the order, stays at its
   published version. Only the tracking constants move: `version`, the
-  Compiler's `fallbackVersion`, and Validation's `compilerVersion`, which
-  replaced its `version` in config#872. The published floors
+  Compiler's `fallbackVersion`, and in `Validation.kt`, which pins two
+  repositories, `compilerVersion` for `validation-compiler` and
+  `runtimeVersion` for `validation-runtime`. The published floors
   (`versionForBuildScript`, `dogfoodingVersion`, `fallbackDfVersion`) are left
   to `close`. Neither `prep` nor `close` moves a nested object such as
-  `ToolBase.JavadocFilter`, which versions another artifact, or
-  `Validation.runtimeVersion`, which `validation-runtime` versions on a line of
-  its own. Every moved pin is recorded in the manifest's `pin_vector`, and
-  `next` and `ship` treat it as an upstream: the repo waits for its
-  publication, and a park of it blocks the repo.
+  `ToolBase.JavadocFilter`, which versions another artifact. Every moved pin is
+  recorded in the manifest's `pin_vector`, and `next` and `ship` treat it as an
+  upstream: the repo waits for its publication, and a park of it blocks the repo.
 - `BUILD:<repo>` → `./cascade build <repo>` — version self-gate, build-script
   Base gate, clean build + Dokka, mavenLocal publication, dependency-reports
   commit. Exit 3 routes to the `cascade-adapt` skill (mechanical fixes
@@ -162,8 +161,7 @@ and execute what it prints, in order:
   `publish.yml` run for the merge commit succeeded), floor gate (every version
   the repo pins of an artifact the cascade tracks — forward upstreams *and*
   published floors — proven in the registry, derived from the pin files by
-  content, since floors never appear in the manifest; `Validation.runtimeVersion`
-  has no owner in the cascade yet, so it is not checked), drift gate, push, PR.
+  content, since floors never appear in the manifest), drift gate, push, PR.
   Exit 4 means an upstream is not published yet: wait, don't force. Exit 3
   from the upstream gate (the upstream re-bumped, collided with the base
   branch, or failed to publish) means

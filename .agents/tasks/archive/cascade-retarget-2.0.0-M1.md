@@ -12,25 +12,25 @@ Machine state: [`cascade-retarget-2.0.0-M1.json`](cascade-retarget-2.0.0-M1.json
 
 ## Repos
 
-- [ ] base-libraries
-- [ ] reflect
-- [ ] logging
-- [ ] testlib
-- [ ] dokka-tools
-- [ ] tool-base
-- [ ] ProtoTap
-- [ ] compiler
-- [ ] validation
-- [ ] core-jvm-compiler
-- [ ] base-types
-- [ ] change
-- [ ] time
-- [ ] money
-- [ ] core-jvm
-- [ ] jdbc-storage
-- [ ] gcloud-jvm
-- [ ] delivery
-- [ ] BuildSpeed
+- [x] base-libraries
+- [x] reflect
+- [x] logging
+- [x] testlib
+- [x] dokka-tools
+- [x] tool-base
+- [x] ProtoTap
+- [x] compiler
+- [x] validation
+- [x] core-jvm-compiler
+- [x] base-types
+- [x] change
+- [x] time
+- [x] money
+- [x] core-jvm
+- [x] jdbc-storage
+- [x] gcloud-jvm
+- [x] delivery
+- [x] BuildSpeed
 
 ## Log
 
@@ -66,3 +66,4 @@ Machine state: [`cascade-retarget-2.0.0-M1.json`](cascade-retarget-2.0.0-M1.json
 - 2026-12-24 — order fix committed as `0ea2647` on summit branch `cascade-order-deps-first` (not pushed). summit#11 filed: release libraries before tools.
 - 2026-12-24 — **parked** `core-jvm`: waits for core-jvm#1834 (Send only event messages to clients) to merge before M1; then merge master into the wave branch (keep M1 and the wave's headers, take #1834's deletions), rebuild, pre-pr, ship. Includes 2b7e254c954 (time-gradle-plugin force)
 - 2026-12-24 — resumed `core-jvm`.
+- 2026-12-24 — **closed**: config#873 records the versions of the wave. `BuildSpeed` stays `parked` in the machine state: its versions were set by hand in BuildSpeed#16, which is merged. Archived in summit#15, which renames the `validation` folder to `validation-compiler`.

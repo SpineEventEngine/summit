@@ -24,38 +24,61 @@ of a consumer the snapshots win.
 ## What prevents it today
 
 With `classpath(...)` and applied plugins counted as build-time dependencies, one
-production cycle is left. It exists only because some modules live in the wrong place:
+production cycle is left, between `time` and the tools. It exists because `time` also
+publishes tools, and releases them together with the library:
 
 | Module | Lives in | Problem |
 |---|---|---|
-| `spine-validation-jvm-runtime` | `validation`, a tool | `time`, `base-types`, `change`, `money`, and `core-jvm` use it in production code |
 | `time-gradle-plugin` | `time`, a library | Uses `compiler-gradle-api`, `gradle-plugin-api`, and `jvm-tools` |
 | `time-validation` | `time`, a library | Extends the Validation compiler: compiled against `compiler-jvm` and `validation-java-bundle` |
 
-The third row is not in the issue. The POM of `time-validation` declares no dependencies,
-so it leaks nothing. But it has to be built after the tools, so moving only the Gradle
+The second row is not in the issue. The POM of `time-validation` declares no dependencies,
+so it leaks nothing. But it has to be built after the tools, so handling only the Gradle
 plugin would not break the cycle.
 
-After these moves, the derived graph has no production cycles.
+There was a third module, `spine-validation-jvm-runtime` of `validation`: a library in the
+repository of a tool, which `time`, `base-types`, `change`, `money`, and `core-jvm` use in
+production code. It now has a repository of its own, see Decision 2.
+
+Once the tools of `time` are released apart from the library (Decision 3), no production
+cycles are left.
 
 ## Decisions
 
 ### 1. Plugins let the version of the project win
 
-Two plugins always add libraries at the version they recorded when they were built:
-`TimeGradlePlugin.addDependency()` and `ModuleOptions.addDependencies()` of
-`core-jvm-compiler`. Both will follow `ValidationGradlePlugin`, which reuses the
-declaration of the same artifact when the project has one.
+Two plugins used to add libraries always at the version they recorded when they were built:
+the Time Gradle plugin and the CoreJvm Gradle plugin. Now both look at what the project
+declares ([time#207](https://github.com/SpineEventEngine/time/pull/207),
+[core-jvm-compiler#165](https://github.com/SpineEventEngine/core-jvm-compiler/pull/165)).
+They do it after the project is evaluated, so the order of applying the plugin and
+declaring the library does not matter:
 
-A module that does not use a library should not get it:
+- A library declared in the target configuration, or in one it extends, is not added again.
+  The declaration may have no version, if a BOM provides it.
+- A library declared with a version only in another configuration of a source set, such as
+  `compileOnly`, is added with that version. The Time plugin also keeps the constraints of
+  the version, such as `strictly`; the CoreJvm plugin takes only the version.
+- Otherwise, the plugin adds the version it was built with. The optional Time modules
+  (`spine-time-java`, `spine-time-kotlin`, and `time-testlib`) get the version found for
+  `spine-time` instead.
 
-- For the CoreJvm libraries, this is the subject of
-  [core-jvm-compiler#162](https://github.com/SpineEventEngine/core-jvm-compiler/issues/162).
-- `spine-time` needs an opt-out of its own. `base-types`, `change`, and `money` do not
-  use it, so they declare no version of it that could win.
+The following does not count as a declaration: a version set only through
+`resolutionStrategy.force(...)`, a dependency constraint, or a BOM alone, and a dependency
+of a tool, such as KSP or the Spine Compiler. So a repository that only forces `Time.lib`,
+as `base-types` and `money` do, still gets the recorded version in its POMs.
 
-Until then, a repository can force `Time.gradlePlugin` in its root build script, as
-`core-jvm` does in its `2.0.0-M1` branch. The plugin then adds the matching `spine-time`.
+A module that does not use a library can turn it off:
+
+- `spine { time { addLibraries.set(false) } }` adds none of the Time libraries. This is
+  for `base-types`, `change`, and `money`, which do not use `spine-time`.
+- `spine.coreJvm { module.addLibraries = false }` adds neither the CoreJvm library nor its
+  test library. The kind `protoModel()` selects `spine-core` instead of `spine-server`
+  ([core-jvm-compiler#162](https://github.com/SpineEventEngine/core-jvm-compiler/issues/162)).
+
+A repository gets this behavior only when it applies a CoreJvm Gradle plugin built with
+these changes. Until then, it can force `Time.gradlePlugin` in its root build script, as
+`core-jvm` does. The plugin then adds the matching `spine-time`.
 
 A Spine BOM ([summit#10](https://github.com/SpineEventEngine/summit/issues/10)) is not
 needed for clean release POMs. It may still be useful to projects that want to choose the
@@ -63,25 +86,33 @@ versions themselves.
 
 ### 2. The Validation runtime gets its own repository
 
-Its only Spine dependency in production is `spine-base`. Its build uses two plugins of
+It is [`validation-runtime`](https://github.com/SpineEventEngine/validation-runtime). The
+only Spine artifact it uses in production code is `spine-base`. Its build uses two plugins of
 `tool-base` and does not need the Validation compiler. So it can be built right after
-`tool-base`. This repeats the move of `annotations` out of `base-libraries`, with one
-difference: the Maven coordinates change. config#872 renamed the module from
-`io.spine:spine-validation-jvm-runtime` to `io.spine:spine-validation-runtime`, which has
-a version line of its own (`Validation.runtimeVersion`). Gradle does not know that the
-new module replaces the old one. A build that still gets the old module through a
-dependency must substitute it with the new one or exclude it
-(`Validation.jvmRuntimeModule`), or both runtimes end up on its classpath.
+`tool-base`. This repeats the move of `annotations` out of `base-libraries`. The repository
+`validation` was renamed to `validation-compiler`.
 
-### 3. The tool modules of `time` move to `core-jvm-compiler`
+Unlike `annotations`, the runtime gets new Maven coordinates.
+[config#872](https://github.com/SpineEventEngine/config/pull/872) renamed the module from
+`io.spine:spine-validation-jvm-runtime` to `io.spine:spine-validation-runtime` and gave it a
+version of its own, `Validation.runtimeVersion`, next to `Validation.compilerVersion`. Gradle
+does not know that the new module replaces the old one, though they have the same classes.
+A build that still gets the old module (`Validation.jvmRuntimeModule`) through a dependency
+must substitute it with the new one or exclude it. Otherwise, both end up on the classpath.
+The libraries switch to the new module when they pull `config`.
 
-`gradle-plugin`, `validation`, and `validation-tests` move together, along with the
-`tests` build that verifies the plugin. `core-jvm-compiler` is the only production user of
-the plugin: `CoreJvmPlugin` applies it. After the move, the plugin takes the version of
-`spine-time` from the pin in `Time.kt`, not from `versionToPublish`.
+### 3. `time` releases its library and its tools separately
 
-`validation` tests the integration with the Time plugin in `tests/time`. This becomes
-a dependency on `core-jvm-compiler`, which `validation` already has at build time.
+`gradle-plugin`, `validation`, and `validation-tests` stay in `time`. Moving them to
+`core-jvm-compiler` was considered and rejected.
+
+Instead, `time` is to declare two versions in `version.gradle.kts`: `runtimeVersion` for
+the library modules, and `compilerVersion` for the tools. Each module takes the one it
+needs, as `Validation` in `config` already tells the two apart. A release wave can then
+visit `time` twice: first to release the library, and, after `compiler` and
+`validation-compiler`, to release the tools with the released versions of everything they
+use. The approach is being tried out in `time`. If it works, `cascade` has to learn to
+treat the two parts as separate steps of a wave.
 
 ### 4. The build order is derived from the scopes
 
@@ -91,31 +122,47 @@ avoid. No separate "tools" or "libraries" convention is needed.
 
 ## The order
 
-**Now.** `core-jvm-compiler` is built after `core-jvm`, because nothing uses it in
-production code. A released CoreJvm Gradle Plugin therefore records the released
-`spine-time` and `spine-server`. `compiler` still lags behind `time`, `core-jvm`, and
-the Validation runtime.
+**Now.** The libraries that the tools use are built before them, except that `tool-base`
+and `ProtoTap` come early:
 
-**After the moves.** Nothing lags in production code:
+1. `annotations`, `reflect`, `logging`, `base-libraries`, `dokka-tools`, `testlib`
+2. `tool-base`, `ProtoTap`
+3. `validation-runtime`, `base-types`, `time`, `change`, `core-jvm`
+4. `compiler`, `validation-compiler`, `core-jvm-compiler`
+5. `money`, `jdbc-storage`, `gcloud-jvm`, `delivery`, `BuildSpeed`
+
+The tool modules of `time` cause all the differences from the final order:
+
+| Dependency of `time` | Used by | Effect |
+|---|---|---|
+| `compiler`, production | `gradle-plugin`, `validation` | Lags: the POM of `time-gradle-plugin` depends on the previous `compiler-gradle-api` |
+| `validation-compiler`, production | `validation`, `validation-tests` | Lags, but no POM declares it |
+| `ProtoTap`, tests | `validation-tests` | `ProtoTap` is built before `time` |
+
+**With two versions in `time`.** Nothing lags in production code, and `ProtoTap` joins
+the other tools:
 
 1. `annotations`, `reflect`, `logging`, `base-libraries`, `dokka-tools`, `testlib`
 2. `tool-base`
-3. the Validation runtime, `base-types`, `time`, `change`, `core-jvm`
-4. `ProtoTap`, `compiler`, `validation`, `core-jvm-compiler`
+3. `validation-runtime`, `base-types`, the library of `time`, `change`, `core-jvm`
+4. `ProtoTap`, `compiler`, `validation-compiler`, the tools of `time`, `core-jvm-compiler`
 5. `money`, `jdbc-storage`, `gcloud-jvm`, `delivery`, `BuildSpeed`
 
 `tool-base` is the one tool that comes early. It uses only the libraries of the first
-group, and the build of the Validation runtime applies its plugins. Nothing depends on
+group, and the build of `validation-runtime` applies its plugins. Nothing depends on
 the last group, so it is built with the current tools.
 
 ## Steps
 
-- [x] Move `annotations` out of `base-libraries`, which removes its cycle with `logging`.
+- [x] Move `annotations` out of `base-libraries`, which removes the cycle of
+      `base-libraries` and `logging`.
 - [x] Add the `build` scope to `cascade`, and move `core-jvm-compiler` after `core-jvm`.
-- [ ] Move the Validation runtime to its own repository.
-- [ ] Move the tool modules of `time` to `core-jvm-compiler`.
-- [ ] Make the Time plugin and the module kind respect the version of the project.
-- [ ] Register the new repository in `cascade`, and switch to the final order.
+- [x] Move the Validation runtime to its own repository.
+- [x] Make the Time and CoreJvm plugins respect the version of the project.
+- [x] Register `validation-runtime` in `cascade`, and build the libraries before the tools.
+- [ ] Give `time` separate versions of its library and its tools.
+- [ ] Release the two parts of `time` at different steps of a wave in `cascade`, and move
+      `ProtoTap` after the libraries.
 - [ ] Fail a release build whose POMs depend on snapshots
       ([config#869](https://github.com/SpineEventEngine/config/issues/869)). It needs no
       exceptions for known lags once the steps above are done.
@@ -123,10 +170,10 @@ the last group, so it is built with the current tools.
 ## Risks
 
 - **Libraries are built with the tools of the previous generation.** Their generated code
-  may call only the library API which those tools know. To change such an API, add the new
+  may call only the library API that those tools know. To change such an API, add the new
   one next to the old one, release the tools, and remove the old one in a later wave.
-- **The generated code of a released library comes from snapshot tools.** The same code of
-  the tools is released later in the wave, with only the pins changed, so the output
+- **The generated code of a released library comes from snapshot tools.** The tools are
+  released later in the wave from the same code, with only the pins changed, so the output
   should match. No released tool has produced it, though.
 - **The versions used for dogfooding do not have to move within a wave.** The pin step
   never changes `dogfoodingVersion` or `fallbackDfVersion`; `./cascade close` does, when

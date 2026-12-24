@@ -12,7 +12,7 @@ artifacts flowing into their consumers — and says so in place.
 The raw dependency relation is **cyclic**, because the SDK is self-hosting:
 `tool-base` depends on `base-libraries` (its API uses `spine-base` types), while
 the build of `base-libraries` applies Gradle plugins published by `tool-base`;
-`compiler` and `validation` depend on each other even in production code. Taken
+`compiler` and `time` depend on each other even in production code. Taken
 literally, neither member of such a pair could ever be built first.
 
 The cycles resolve because the two directions of a mutual pair are satisfied
@@ -32,18 +32,18 @@ be built against a previously published version of another, and the order
 chooses which by these rules, in turn:
 
 1. **Tests and builds lag first.** A repository whose remaining dependencies in
-   the cycle are test-only is built first: only its tests use the previous
-   generation, and tests reach no published POM. That is why `reflect`, whose only
-   dependency is a test-scope one on `testlib`, comes before `base-libraries`,
-   whose `spine-base` and `spine-environment` use `spine-reflect` in
-   production code. For the same reason `annotations`, which has no production
-   dependencies on other repositories, is the first of all, and `logging`,
-   which needs only `annotations` and `reflect` in production code, comes
-   before `base-libraries`.
-   The same holds for build-time dependencies: a Gradle plugin on the
-   build-script classpath, or a code generator, is not declared in the POMs.
-   Libraries use `core-jvm-compiler` only this way, while it uses `time` and
-   `core-jvm` in production code. So the libraries come first, though they
+   the cycle are test-only or build-time is built first: only its tests or its
+   build use the previous generation, and neither reaches a published POM.
+   That is why `reflect`, whose only dependency is a test-scope one on
+   `testlib`, comes before `base-libraries`, whose `spine-base` and
+   `spine-environment` use `spine-reflect` in production code. For the same
+   reason `annotations`, which has no production dependencies on other
+   repositories, is the first of all, and `logging`, which needs only
+   `annotations` and `reflect` in production code, comes before
+   `base-libraries`.
+   A build-time dependency is a Gradle plugin on the build-script classpath, or
+   a code generator. `time` and `core-jvm` use `core-jvm-compiler` only this way,
+   while it uses them in production code. So they come before it, though they
    apply the plugin it publishes.
 2. **Production cycles follow a convention.** Which member of a genuinely
    mutual pair counts as "earlier" is not a derivable fact, so it is recorded
@@ -54,14 +54,15 @@ fails when the order places a repository before one it depends on one-way, or
 lets a production dependency lag where the provider depends back only in tests
 or at build time.
 
-One production cycle is left. `compiler` uses `time`, `core-jvm`, and the
-Validation runtime. In turn, `time` and `core-jvm` use this runtime, which
-the `validation` repository publishes, and `time` also publishes two extensions
-of the tools. In this cycle `compiler` and `validation` come first, so `compiler`
-is built against the previous generation of the libraries, and in a release wave
-its POMs depend on snapshots. This follows from where the modules live, and is
-not a goal: [`libraries-first.md`](libraries-first.md) describes the moves that
-remove the cycle and let all the libraries be released before the tools.
+One production cycle is left. `compiler` uses `time` in production code, while
+`time` also publishes tools: its Gradle plugin uses `compiler`, and its extension
+of the Validation compiler uses `compiler` and `validation-compiler`. In this cycle
+`time` comes first, so only these tools of `time` use the previous generation of
+the other tools in production code. In a release wave, the POM of the Time Gradle plugin
+depends on a snapshot of `compiler`, while no POM of a library does. The tests of
+the same extension use `ProtoTap`, which is why `ProtoTap` comes before `time`,
+ahead of the other tools. This is not a goal: [`libraries-first.md`](libraries-first.md)
+tells how to remove the cycle.
 
 1. `annotations`
 2. `reflect`
@@ -71,18 +72,19 @@ remove the cycle and let all the libraries be released before the tools.
 6. `testlib`
 7. `tool-base`
 8. `ProtoTap`
-9. `compiler`
-10. `validation`
-11. `base-types`
-12. `time`
-13. `change`
-14. `core-jvm`
-15. `core-jvm-compiler`
-16. `money`
-17. `jdbc-storage`
-18. `gcloud-jvm`
-19. `delivery`
-20. `BuildSpeed`
+9. `validation-runtime`
+10. `base-types`
+11. `time`
+12. `change`
+13. `core-jvm`
+14. `compiler`
+15. `validation-compiler`
+16. `core-jvm-compiler`
+17. `money`
+18. `jdbc-storage`
+19. `gcloud-jvm`
+20. `delivery`
+21. `BuildSpeed`
 
 ## Documentation tooling
 
@@ -114,10 +116,11 @@ flowchart BT
     dokka-tools --> annotations
     logging --> annotations
     tool-base --> base-libraries
+    validation-runtime --> base-libraries
     core-jvm --> base-types
     core-jvm --> change
-    validation --> compiler
-    core-jvm-compiler --> core-jvm
+    validation-compiler --> compiler
+    compiler --> core-jvm
     delivery --> core-jvm
     gcloud-jvm --> core-jvm
     jdbc-storage --> core-jvm
@@ -127,11 +130,12 @@ flowchart BT
     tool-base --> testlib
     core-jvm --> time
     ProtoTap --> tool-base
-    compiler --> tool-base
-    base-types --> validation
-    change --> validation
-    money --> validation
-    time --> validation
+    time --> tool-base
+    core-jvm-compiler --> validation-compiler
+    base-types --> validation-runtime
+    change --> validation-runtime
+    money --> validation-runtime
+    time --> validation-runtime
 ```
 
 <details>
@@ -145,16 +149,17 @@ flowchart BT
     compiler --> ProtoTap
     core-jvm-compiler --> ProtoTap
     time --> ProtoTap
-    validation --> ProtoTap
+    validation-compiler --> ProtoTap
     time --> logging
-    validation --> logging
+    validation-compiler --> logging
     ProtoTap --> testlib
     base-types --> testlib
     delivery --> testlib
     gcloud-jvm --> testlib
     money --> testlib
     time --> testlib
-    validation --> testlib
+    validation-compiler --> testlib
+    validation-runtime --> testlib
     change --> time
     delivery --> time
 ```
@@ -167,9 +172,6 @@ and code generators, not declared in the published POMs).</summary>
 
 ```mermaid
 flowchart BT
-    base-types --> compiler
-    change --> compiler
-    core-jvm --> compiler
     delivery --> compiler
     gcloud-jvm --> compiler
     jdbc-storage --> compiler
@@ -179,6 +181,8 @@ flowchart BT
     gcloud-jvm --> core-jvm-compiler
     jdbc-storage --> core-jvm-compiler
     money --> core-jvm-compiler
+    validation-compiler --> time
+    validation-runtime --> tool-base
 ```
 
 </details>
@@ -190,22 +194,23 @@ from the already-published artifact to the repository consuming it.</summary>
 
 ```mermaid
 flowchart BT
-    core-jvm -.-> compiler
+    compiler -.-> base-types
+    compiler -.-> change
+    compiler -.-> core-jvm
+    compiler -.-> time
     core-jvm-compiler -.-> base-types
     core-jvm-compiler -.-> change
     core-jvm-compiler -.-> compiler
     core-jvm-compiler -.-> core-jvm
     core-jvm-compiler -.-> time
-    core-jvm-compiler -.-> validation
+    core-jvm-compiler -.-> validation-compiler
     testlib -.-> annotations
     testlib -.-> base-libraries
     testlib -.-> logging
     testlib -.-> reflect
-    time -.-> compiler
-    time -.-> validation
     tool-base -.-> base-libraries
     tool-base -.-> testlib
-    validation -.-> compiler
+    validation-compiler -.-> time
 ```
 
 </details>
@@ -227,12 +232,13 @@ of the literal in the repository's `version.gradle.kts`.
 | `testlib` | library | gcar : `io.spine.tools:base-testlib` | `versionToPublish` |
 | `tool-base` | library | gcar : `io.spine.tools:jvm-tools` | `versionToPublish` |
 | `ProtoTap` | library | gcar : `io.spine.tools:prototap-gradle-plugin` | `versionToPublish` |
-| `compiler` | library | gcar : `io.spine.tools:compiler-jvm` | `compilerVersion` |
-| `validation` | library | gcar : `io.spine.tools:validation-java` | `validationVersion` |
+| `validation-runtime` | library | gcar : `io.spine:spine-validation-runtime` | `versionToPublish` |
 | `base-types` | library | gcar : `io.spine:spine-base-types` | `versionToPublish` |
 | `time` | library | gcar : `io.spine:spine-time` | `versionToPublish` |
 | `change` | library | gcar : `io.spine:spine-change` | `versionToPublish` |
 | `core-jvm` | library | gcar : `io.spine:spine-core` | `versionToPublish` |
+| `compiler` | library | gcar : `io.spine.tools:compiler-jvm` | `compilerVersion` |
+| `validation-compiler` | library | gcar : `io.spine.tools:validation-java` | `validationVersion` |
 | `core-jvm-compiler` | library | gcar : `io.spine.tools:core-jvm-gradle-plugin` | `coreJvmCompilerVersion` |
 | `money` | library | gcar : `io.spine:spine-money` | `versionToPublish` |
 | `jdbc-storage` | library | gcar : `io.spine:spine-rdbms` | `versionToPublish` |
@@ -284,12 +290,12 @@ base-types base-libraries
 base-types compiler
 base-types core-jvm-compiler
 base-types testlib
-base-types validation
+base-types validation-runtime
 change base-libraries
 change compiler
 change core-jvm-compiler
 change time
-change validation
+change validation-runtime
 compiler ProtoTap
 compiler base-libraries
 compiler core-jvm
@@ -299,7 +305,7 @@ compiler reflect
 compiler testlib
 compiler time
 compiler tool-base
-compiler validation
+compiler validation-runtime
 core-jvm base-libraries
 core-jvm base-types
 core-jvm change
@@ -309,7 +315,7 @@ core-jvm logging
 core-jvm reflect
 core-jvm testlib
 core-jvm time
-core-jvm validation
+core-jvm validation-runtime
 core-jvm-compiler ProtoTap
 core-jvm-compiler annotations
 core-jvm-compiler base-libraries
@@ -320,14 +326,15 @@ core-jvm-compiler reflect
 core-jvm-compiler testlib
 core-jvm-compiler time
 core-jvm-compiler tool-base
-core-jvm-compiler validation
+core-jvm-compiler validation-compiler
+core-jvm-compiler validation-runtime
 delivery compiler
 delivery core-jvm
 delivery core-jvm-compiler
 delivery logging
 delivery testlib
 delivery time
-delivery validation
+delivery validation-runtime
 dokka-tools annotations
 gcloud-jvm base-libraries
 gcloud-jvm base-types
@@ -336,11 +343,11 @@ gcloud-jvm core-jvm
 gcloud-jvm core-jvm-compiler
 gcloud-jvm logging
 gcloud-jvm testlib
-gcloud-jvm validation
+gcloud-jvm validation-runtime
 jdbc-storage compiler
 jdbc-storage core-jvm
 jdbc-storage core-jvm-compiler
-jdbc-storage validation
+jdbc-storage validation-runtime
 logging annotations
 logging reflect
 logging testlib
@@ -349,7 +356,7 @@ money compiler
 money core-jvm-compiler
 money logging
 money testlib
-money validation
+money validation-runtime
 reflect testlib
 testlib logging
 testlib tool-base
@@ -360,16 +367,21 @@ time core-jvm-compiler
 time logging
 time testlib
 time tool-base
-time validation
+time validation-compiler
+time validation-runtime
 tool-base base-libraries
 tool-base logging
 tool-base testlib
-validation ProtoTap
-validation base-libraries
-validation compiler
-validation core-jvm-compiler
-validation logging
-validation testlib
-validation time
-validation tool-base
+validation-compiler ProtoTap
+validation-compiler base-libraries
+validation-compiler compiler
+validation-compiler core-jvm-compiler
+validation-compiler logging
+validation-compiler testlib
+validation-compiler time
+validation-compiler tool-base
+validation-compiler validation-runtime
+validation-runtime base-libraries
+validation-runtime testlib
+validation-runtime tool-base
 ```
