@@ -59,8 +59,14 @@ sed_inplace() {
 # is `spine-javadoc-filter`, versioned independently of `tool-base` — so a match
 # must never reach deeper indentation. All declaration forms in use are
 # accepted: `const val`, `private const val`, and the `override val` of a
-# `Dependency()` subclass.
-PIN_CONSTANTS='version|versionForBuildScript|dogfoodingVersion|fallbackVersion|fallbackDfVersion'
+# `Dependency()` subclass. `PIN_CONSTANTS` names every version constant in use;
+# `repo_track_constants` and `repo_vector_constants` tell which of them carry a
+# repo's own version.
+PIN_CONSTANTS='version|versionForBuildScript|dogfoodingVersion|fallbackVersion|fallbackDfVersion|compilerVersion|runtimeVersion'
+
+# The published-floor constants feed build-script and plugin classpaths, which
+# cannot see mavenLocal, so only `close` advances them (see repo_track_constants).
+FLOOR_CONSTANTS='versionForBuildScript dogfoodingVersion fallbackDfVersion'
 
 pin_const_re() { # <name-or-alternation>
     printf '^ {4}(private )?(const |override )?val (%s)(: String)? = "' "$1"
@@ -85,6 +91,49 @@ write_pin_constant() { # <file> <name> <old> <new>
     sed_inplace -E "s/^( {4}(private )?(const |override )?val ($2)(: String)? = \")$old_re(\")/\1$4\6/" "$1"
 }
 
+# A fixed-width string of digits that sorts as the version does, or a failure when
+# the version reads as none of the forms below. The order is the one
+# `version-policy.md` sets for leaving the snapshot line, as in `config`'s
+# `scripts/merge-local-pins.sh`: the release parts compare as numbers; within a
+# release `SNAPSHOT.N` < `M<n>` < `RC<n>` < the release itself, each by its
+# number; and a snapshot of a milestone or a release candidate ranks right below
+# it: `M1` < `M2-SNAPSHOT.001` < `M2`.
+version_key() { # <version>
+    local v="$1" rel q parts i key="" rank num sub
+    local re_rel='^[0-9]+(\.[0-9]+)*$' re_snap='^SNAPSHOT\.([0-9]+)$'
+    local re_pre='^(M|RC)([0-9]+)(-SNAPSHOT\.([0-9]+))?$'
+    rel="${v%%-*}"; q=""
+    [ "$rel" = "$v" ] || q="${v#*-}"
+    [[ $rel =~ $re_rel ]] || return 1
+    IFS=. read -r -a parts <<<"$rel"
+    [ "${#parts[@]}" -le 4 ] || return 1
+    for i in 0 1 2 3; do key="$key$(printf '%09d' "$((10#${parts[i]:-0}))")"; done
+    if [ -z "$q" ]; then
+        rank=3; num=0; sub=0
+    elif [[ $q =~ $re_snap ]]; then
+        rank=0; num="${BASH_REMATCH[1]}"; sub=0
+    elif [[ $q =~ $re_pre ]]; then
+        rank=1; [ "${BASH_REMATCH[1]}" = RC ] && rank=2
+        num="${BASH_REMATCH[2]}"
+        # The milestone itself (`1...`) ranks above its own snapshots (`0<k>`).
+        if [ -n "${BASH_REMATCH[3]}" ]; then sub="0${BASH_REMATCH[4]}"; else sub=1000000000; fi
+    else
+        return 1
+    fi
+    printf '%s%d%09d%010d\n' "$key" "$rank" "$((10#$num))" "$((10#$sub))"
+}
+
+# Prints `<`, `=`, or `>` as <a> ranks below, level with, or above <b>, and `?`
+# when either reads as no version `version_key` orders.
+version_order() { # <a> <b>
+    local ka kb
+    { ka="$(version_key "$1")" && kb="$(version_key "$2")"; } || { echo '?'; return 0; }
+    if [ "$ka" = "$kb" ]; then echo '='
+    elif [[ $ka < $kb ]]; then echo '<'
+    else echo '>'
+    fi
+}
+
 # ---------------------------------------------------------------------------
 # Static knowledge. Everything here is verified at `plan` time (probe markers
 # against the registry; graph vs fresh derivation), so a wrong entry fails
@@ -92,17 +141,23 @@ write_pin_constant() { # <file> <name> <old> <new>
 # ---------------------------------------------------------------------------
 
 # Candidate repos in CANONICAL WAVE ORDER. The raw dependency graph is cyclic —
-# the SDK is self-hosting (base-libraries consumes logging and the compiler,
-# which consume base-libraries) — so a plain toposort cannot order a wave.
+# the SDK is self-hosting (tool-base consumes base-libraries, whose build applies
+# the plugins of tool-base) — so a plain toposort cannot order a wave.
 # This recorded order is the decision that cuts the cycles: within a wave a repo
 # re-pins the wave versions of upstreams EARLIER in this order (forward edges);
 # anything later stays at its last-published (floor) version and catches up in
 # the next wave — exactly the generation-lag pattern the repos already live by.
+# The rule: a repo comes after everything it depends on, so repos that depend
+# on no others come first. Inside a cycle, a repo whose remaining dependencies
+# are test-only or build-time goes first (neither is declared in a POM). So
+# libraries come before the tools, except in the one production cycle that is
+# left, around `compiler` and `validation`; docs/libraries-first.md tells how to
+# remove it. `graph --check` enforces the rule (see audit_order).
 # Changing this order is a reviewed change to docs/dependency-graph.md.
 repos_all() {
-    echo "base-libraries reflect logging testlib dokka-tools tool-base \
-ProtoTap compiler validation core-jvm-compiler base-types change time money \
-core-jvm jdbc-storage gcloud-jvm delivery BuildSpeed"
+    echo "annotations reflect logging base-libraries dokka-tools testlib tool-base \
+ProtoTap compiler validation base-types time change core-jvm \
+core-jvm-compiler money jdbc-storage gcloud-jvm delivery BuildSpeed"
 }
 
 # Position of a repo in the canonical order (1-based; 0 = unknown).
@@ -115,10 +170,11 @@ order_pos() {
     echo 0
 }
 
-# Manual edges the file-grep cannot see (dependencies wired through
-# config-distributed convention scripts rather than repo-owned build files).
+# Manual "upstream downstream scope" edges the file-grep cannot see (dependencies
+# wired through config-distributed convention scripts rather than repo-owned
+# build files).
 extra_edges() {
-    echo "core-jvm-compiler core-jvm"
+    echo "core-jvm-compiler core-jvm build"
 }
 
 # Default exclusions, with reasons surfaced by `plan`.
@@ -133,6 +189,7 @@ excluded_reason() {
 # constants and maps to nothing.
 obj_to_repo() {
     case "$1" in
+        Annotations) echo annotations ;;
         Base) echo base-libraries ;;
         BaseTypes) echo base-types ;;
         Change) echo change ;;
@@ -172,6 +229,7 @@ obj_of_alias() {
 # repo -> pin file (relative to a consumer's buildSrc local/ dir).
 repo_pin_file() {
     case "$1" in
+        annotations) echo Annotations.kt ;;
         base-libraries) echo Base.kt ;;
         base-types) echo BaseTypes.kt ;;
         change) echo Change.kt ;;
@@ -195,11 +253,25 @@ repo_pin_file() {
 # constants (versionForBuildScript, dogfoodingVersion, fallbackDfVersion) feed
 # buildscript/pluginManagement classpaths that cannot see mavenLocal and are
 # advanced only by `close`, when the wave's versions are provably published.
+# A pin file declares at least one of the repo's constants; one it lacks is
+# skipped (a repo whose `buildSrc` predates a rename has the old name).
+# `validation` pins its compiler as `compilerVersion`, which replaced `version`
+# (config#872). The `runtimeVersion` beside it pins the runtime, which the
+# `validation-runtime` repository versions on a line of its own, so no wave of
+# `validation` moves it. It will belong to that repository's entry once
+# `cascade` has one.
 repo_track_constants() {
     case "$1" in
         compiler) echo "fallbackVersion" ;;
+        validation) echo "compilerVersion version" ;;
         *) echo "version" ;;
     esac
+}
+
+# Every constant of the repo's pin file that carries the repo's own version:
+# what `close` records in the vector.
+repo_vector_constants() {
+    echo "$(repo_track_constants "$1") $FLOOR_CONSTANTS"
 }
 
 # repo -> "group-path|marker-artifact|version-property|class|registry"
@@ -210,6 +282,7 @@ repo_track_constants() {
 # with `gh auth token`).
 repo_meta() {
     case "$1" in
+        annotations)       echo "io/spine|spine-annotations|versionToPublish|library|gcar" ;;
         base-libraries)    echo "io/spine|spine-base|versionToPublish|library|gcar" ;;
         base-types)        echo "io/spine|spine-base-types|versionToPublish|library|gcar" ;;
         change)            echo "io/spine|spine-change|versionToPublish|library|gcar" ;;
@@ -382,6 +455,41 @@ open_pr_url() { # <repo> <branch>
         2>/dev/null || true
 }
 
+# The repo's wave PR: the one `ship` recorded, or the open one from the wave branch.
+wave_pr_url() { # <wave> <repo>
+    local url
+    url="$(mget "$1" --arg r "$2" '.repos[$r].pr.url // empty')"
+    [ -n "$url" ] || url="$(open_pr_url "$2" "$(mget "$1" .branch)")"
+    printf '%s\n' "$url"
+}
+
+# How far a wave PR is on its way to review. A wave PR opens as a draft, because
+# the organization's ruleset requests a Copilot review for every PR opened as
+# ready, before CI has run; it is marked ready once all its checks pass.
+#   green    a draft whose checks all passed: mark it ready (`./cascade ready`)
+#   pending  a draft whose checks are still running, or not reported yet
+#   failing  a draft with a failed, cancelled, or timed-out check
+#   ready    no longer a draft: in review
+#   merged | closed | unknown (`gh` cannot read it)
+pr_readiness() { # <PR URL>
+    gh pr view "$1" --json state,isDraft,statusCheckRollup --jq '
+        if .state == "MERGED" then "merged"
+        elif .state == "CLOSED" then "closed"
+        elif (.isDraft | not) then "ready"
+        else [.statusCheckRollup[]?
+                | if .__typename == "StatusContext" then
+                      (if .state == "SUCCESS" then "pass"
+                       elif .state == "PENDING" or .state == "EXPECTED" then "pending"
+                       else "fail" end)
+                  elif .status != "COMPLETED" then "pending"
+                  elif .conclusion == "SUCCESS" or .conclusion == "NEUTRAL" or .conclusion == "SKIPPED" then "pass"
+                  else "fail" end] as $b
+             | if ($b | index("fail")) != null then "failing"
+               elif ($b | length) == 0 or ($b | index("pending")) != null then "pending"
+               else "green" end
+        end' 2>/dev/null || echo unknown
+}
+
 # File.kt -> repo (reverse of repo_pin_file); empty when not a repo pin file.
 pin_file_repo() { # <File.kt>
     local r
@@ -392,24 +500,29 @@ pin_file_repo() { # <File.kt>
 }
 
 # Versions this repo pins in its own local pin files that the registry does NOT
-# serve, derived BY CONTENT. `pin_vector` records only forward (wave-ordering)
-# upstreams; published-floor pins point *backwards* in the canonical order and
-# never appear there, so a manifest-driven check is structurally blind to a
+# serve, derived BY CONTENT. `pin_vector` records only the pins of wave artifacts
+# built earlier in the wave; published-floor pins point *backwards* in the canonical
+# order and never appear there, so a manifest-driven check is structurally blind to a
 # floor raised past the registry -- while CI resolves from the registry alone
 # and would fail to resolve it. Only top-level constants are read: a nested
 # object (e.g. ToolBase.JavadocFilter) versions a different artifact and would
-# be probed under the wrong marker.
+# be probed under the wrong marker. A constant that the file's repo does not own
+# (`repo_vector_constants`) is skipped for the same reason:
+# `Validation.runtimeVersion` versions the runtime, not the artifact that marks
+# `validation`.
 unpublished_pins() { # <repo> -> "<upstream> <version> <File.kt>:<constant>" lines
-    local dir="$SUMMIT/$1" pf base up line c v cache
+    local dir="$SUMMIT/$1" pf base up owned line c v cache
     cache="$(mktemp)"
     for pf in "$dir"/buildSrc/src/main/kotlin/io/spine/dependency/local/*.kt; do
         [ -f "$pf" ] || continue
         base="$(basename "$pf")"
         up="$(pin_file_repo "$base")"
         { [ -n "$up" ] && [ -n "$(meta_group "$up")" ]; } || continue
-        { grep -E '^    (private |internal |const |override )*val (version|versionForBuildScript|dogfoodingVersion|fallbackVersion|fallbackDfVersion)(: String)? *= *"' "$pf" || true; } \
+        owned=" $(repo_vector_constants "$up") "
+        { grep -E "^    (private |internal |const |override )*val ($PIN_CONSTANTS)(: String)? *= *\"" "$pf" || true; } \
         | while IFS= read -r line; do
             c="$(printf '%s' "$line" | sed -E 's/.*val ([A-Za-z]+).*/\1/')"
+            case "$owned" in *" $c "*) ;; *) continue ;; esac
             v="$(printf '%s' "$line" | sed -E 's/.*"([^"]+)".*/\1/')"
             grep -qx "$up $v OK" "$cache" 2>/dev/null && continue
             if grep -qx "$up $v NO" "$cache" 2>/dev/null; then
@@ -451,8 +564,15 @@ registry_marker_ok() { # <repo>
 # Emit "upstream downstream scope" triples derived from consumer-owned build
 # files. An edge requires an actual USAGE of the dependency object (a bare
 # import proves nothing and stale imports do occur). Scope classes:
-#   main  — declared dependency or applied plugin (api/implementation/...)
-#   test  — test-only declarations (testImplementation/testFixtures*/...)
+#   main  — declared dependency of the published code (api/implementation/...)
+#   build — used to build the repository, but not declared in its POMs: a build
+#           script classpath, an applied plugin, or a code generator
+#           (classpath/spineCompiler/ksp/...)
+#   test  — test-only declarations (testImplementation/testFixtures*/...), and
+#           any declared dependency of the modules under `tests/`, which are
+#           never published
+# A plugin that adds libraries to the project still puts them into its POMs;
+# docs/libraries-first.md lists such plugins.
 # References inside version-management constructs (force/constraints/exclude)
 # create no edge at all — see the classifier below.
 # Every repo's buildSrc *contains* all local objects post-pull, so only files
@@ -489,6 +609,11 @@ derive_scoped() {
                    grep -hoE '(^|[^.A-Za-z])(spineCompiler|coreJvmCompiler)\.[A-Za-z]' $files 2>/dev/null \
                        | grep -oE 'spineCompiler|coreJvmCompiler' \
                        | while read -r a; do obj_of_alias "$a"; done || true
+                   # `Base` keeps deprecated aliases of `Annotations` members, so a
+                   # file importing only `Base` may use both (see `canonical`).
+                   if grep -qE 'io\.spine\.dependency\.local\.Base([^A-Za-z]|$)' $files 2>/dev/null; then
+                       echo Annotations
+                   fi
                  } | sort -u)"
         # Block-aware classification: a reference creates an edge only where
         # it is a declared dependency. References inside version-management
@@ -496,17 +621,27 @@ derive_scoped() {
         # edge: those lists are routinely copy-pasted between repositories and
         # pin versions of artifacts that may not occur in this project at all
         # (proven by ProtoTap, whose force list names the Compiler while its
-        # dependencies blocks never do). Bare `Obj.member,` lines inside a
+        # dependencies blocks never do). Neither does an `Obj.group to Obj.artifact`
+        # pair: it names a module to exclude (see validation/java-bundle). Bare `Obj.member,` lines inside a
         # `dependencies { listOf(...) }` are real declarations (see
         # compiler/api) and default to main scope.
         for o in $objs; do
             up="$(obj_to_repo "$o")"
             [ -n "$up" ] && [ "$up" != "$repo" ] || continue
             # shellcheck disable=SC2086
-            scopes="$(awk -v obj="$o" -v alias="$(alias_of_obj "$o")" '
+            scopes="$(awk -v obj="$o" -v alias="$(alias_of_obj "$o")" -v tests="$SUMMIT/$repo/tests/" '
                 function push(tag) { sp++; tags[sp] = tag; depths[sp] = depth }
+                # `Base.annotations` and `Base.annotationsForBuildScript` are
+                # deprecated aliases of `Annotations.lib` and `.libForBuildScript`:
+                # the artifact comes from `annotations`, not from `base-libraries`.
+                function canonical(s) {
+                    gsub(/Base\.annotationsForBuildScript/, "Annotations.libForBuildScript", s)
+                    gsub(/Base\.annotations/, "Annotations.lib", s)
+                    return s
+                }
                 {
-                    line = $0
+                    line = canonical($0)
+                    declared = (index(FILENAME, tests) == 1) ? "test" : "main"
                     if (line ~ /^[[:space:]]*(import|\/\/|\*)/) { updepth(); next }
                     # Accept both the bare `Obj.member` (backed by an import)
                     # and the fully-qualified `io.spine.dependency.local.Obj.member`,
@@ -516,12 +651,14 @@ derive_scoped() {
                     # accessor alias (`spineCompiler.member`) counts the same way.
                     use = match(line, "(^|[^.A-Za-z])(io\\.spine\\.dependency\\.local\\.)?" obj "\\.[A-Za-z]")
                     if (!use && alias != "") use = match(line, "(^|[^.A-Za-z])" alias "\\.[A-Za-z]")
+                    if (line ~ ("(^|[^.A-Za-z])" obj "\\.group to ")) use = 0
                     if (use) {
                         if (line ~ /(^|[^A-Za-z])test[A-Za-z]*\(/)        print "test"
-                        else if (line ~ /(^|[^A-Za-z])(api|implementation|compileOnly|compileOnlyApi|runtimeOnly|annotationProcessor|classpath|kapt|ksp)\(/) print "main"
+                        else if (line ~ /(^|[^A-Za-z])(classpath|spineCompiler|annotationProcessor|kapt|ksp)\(/) print "build"
+                        else if (line ~ /(^|[^A-Za-z])(api|implementation|compileOnly|compileOnlyApi|runtimeOnly)\(/) print declared
                         else if (line ~ /(^|[^A-Za-z])(force|exclude|constraints|forceArtifacts)[[:space:]]*[({]/) { }
                         else if (sp > 0 && tags[sp] == "vm") { }
-                        else if (sp > 0 && tags[sp] == "deps") print "main"
+                        else if (sp > 0 && tags[sp] == "deps") print declared
                         # any other context (dokka config, interpolation, ...) -> no edge
                     }
                     # context openers seen on this line, at current depth
@@ -541,6 +678,7 @@ derive_scoped() {
                 }' $files 2>/dev/null | sort -u)"
             case "$scopes" in
                 *main*) echo "$up $repo main" ;;
+                *build*) echo "$up $repo build" ;;
                 *test*) echo "$up $repo test" ;;
             esac
         done
@@ -566,27 +704,28 @@ derive_scoped() {
                 | tr -d '"' | sort -u \
                 | sed 's/^io\.spine\.prototap$/ProtoTap/; s/^io\.spine\.compiler$/compiler/; s/^io\.spine\.core-jvm$/core-jvm-compiler/; s/^io\.spine\..*$/tool-base/'
         } | sort -u | while read -r up; do
-            [ -n "$up" ] && [ "$up" != "$repo" ] && echo "$up $repo main"
+            [ -n "$up" ] && [ "$up" != "$repo" ] && echo "$up $repo build"
         done
+        # Convention plugins that add `TestLib.lib` on their own. Both add it to
+        # tests only: `module-testing` to `testImplementation`, `kmp-module` to
+        # the `jvmTest` source set (see `kmp-module.gradle.kts` in `config`).
         # shellcheck disable=SC2086
         if [ "$repo" != testlib ]; then
-            { grep -qE '^[[:space:]]*`module-testing`[[:space:]]*$' $files 2>/dev/null \
+            { grep -qE '^[[:space:]]*`(module-testing|kmp-module)`[[:space:]]*$' $files 2>/dev/null \
                 && echo "testlib $repo test"; } || true
-            { grep -qE '^[[:space:]]*`kmp-module`[[:space:]]*$' $files 2>/dev/null \
-                && echo "testlib $repo main"; } || true
         fi
-    done | { cat; extra_edges | sed 's/$/ main/'; } | apply_scope_rules
+    done | { cat; extra_edges; } | apply_scope_rules
 }
 
 # Owner-decided scope overrides, then collapse duplicate (up, down) pairs to
-# their strongest scope (main > test > other) so each edge renders exactly once.
+# their strongest scope (main > build > test) so each edge renders exactly once.
 # ProtoTap is test-only BY DECISION: it taps `protoc` output in tests and is
 # never a production dependency of any repository.
 apply_scope_rules() {
     awk '
     $1 == "ProtoTap" { $3 = "test" }
     {
-        rank = ($3 == "main") ? 3 : ($3 == "test") ? 2 : 1
+        rank = ($3 == "main") ? 3 : ($3 == "build") ? 2 : 1
         key = $1 " " $2
         if (rank > best[key]) { best[key] = rank; scope[key] = $3 }
     }
@@ -594,7 +733,7 @@ apply_scope_rules() {
 }
 
 # The plain relation (all scopes) — what the machine list stores and waves use.
-derive_edges() { derive_scoped | awk '{print $1 " " $2}' | sort -u; }
+plain_edges() { awk '{print $1 " " $2}' | sort -u; }
 
 # Split "up down" pairs on stdin into build-ordering (forward) or
 # previously-published (floor) edges against the canonical order.
@@ -663,10 +802,10 @@ artifacts flowing into their consumers — and says so in place.
 ## Mutual dependencies and how the SDK stays buildable
 
 The raw dependency relation is **cyclic**, because the SDK is self-hosting:
-`logging` depends on `base-libraries` (its API uses `spine-base` types), while
-`base-libraries` also depends on `logging` (its code writes logs); the same
-holds for `ProtoTap` and the `compiler`. Taken literally, neither member of
-such a pair could ever be built first.
+`tool-base` depends on `base-libraries` (its API uses `spine-base` types), while
+the build of `base-libraries` applies Gradle plugins published by `tool-base`;
+`compiler` and `validation` depend on each other even in production code. Taken
+literally, neither member of such a pair could ever be built first.
 
 The cycles resolve because the two directions of a mutual pair are satisfied
 by **different generations of artifacts**. One direction — from the repository
@@ -679,20 +818,42 @@ generation apart.
 
 ## Canonical build order
 
-One-way dependencies constrain this order absolutely, and regeneration audits
-that (a repository is never placed before one it depends on unless the pair is
-genuinely mutual). Which member of a **mutual** pair counts as "earlier" is a
-convention, not a derivable fact — so the order is recorded here, as reviewed
-documentation.
+A repository is built after every repository it depends on, so repositories
+that depend on no others come first. Only a cycle forces one of its members to
+be built against a previously published version of another, and the order
+chooses which by these rules, in turn:
 
-The convention is **tools before libraries**: the code-generation tools
-(`tool-base`, `ProtoTap`, `compiler`, `validation`, `core-jvm-compiler`) are
-built against the previous generation of the libraries, and the libraries are
-then built against the current generation of the tools. A library therefore
-depends on tools of its own generation, and only the tools carry a dependency
-on the generation behind them. The alternative — libraries first — is equally
-consistent but puts the lag in the libraries, whose artifacts are the ones
-consumed at runtime.
+1. **Tests and builds lag first.** A repository whose remaining dependencies in
+   the cycle are test-only is built first: only its tests use the previous
+   generation, and tests reach no published POM. That is why `reflect`, whose only
+   dependency is a test-scope one on `testlib`, comes before `base-libraries`,
+   whose `spine-base` and `spine-environment` use `spine-reflect` in
+   production code. For the same reason `annotations`, which has no production
+   dependencies on other repositories, is the first of all, and `logging`,
+   which needs only `annotations` and `reflect` in production code, comes
+   before `base-libraries`.
+   The same holds for build-time dependencies: a Gradle plugin on the
+   build-script classpath, or a code generator, is not declared in the POMs.
+   Libraries use `core-jvm-compiler` only this way, while it uses `time` and
+   `core-jvm` in production code. So the libraries come first, though they
+   apply the plugin it publishes.
+2. **Production cycles follow a convention.** Which member of a genuinely
+   mutual pair counts as "earlier" is not a derivable fact, so it is recorded
+   here, as reviewed documentation.
+
+`./cascade graph --check`, which `./cascade plan` runs before a wave starts,
+fails when the order places a repository before one it depends on one-way, or
+lets a production dependency lag where the provider depends back only in tests
+or at build time.
+
+One production cycle is left. `compiler` uses `time`, `core-jvm`, and the
+Validation runtime. In turn, `time` and `core-jvm` use this runtime, which
+the `validation` repository publishes, and `time` also publishes two extensions
+of the tools. In this cycle `compiler` and `validation` come first, so `compiler`
+is built against the previous generation of the libraries, and in a release wave
+its POMs depend on snapshots. This follows from where the modules live, and is
+not a goal: [`libraries-first.md`](libraries-first.md) describes the moves that
+remove the cycle and let all the libraries be released before the tools.
 
 EOF
         i=1
@@ -709,7 +870,7 @@ distributes to all of them identically. It is therefore a property of the
 shared build configuration rather than of any repository, and the edges below
 — derived from repository-owned build files — do not show it.
 
-The direction that *is* shown, `dokka-tools -> base-libraries`, is a real
+The direction that *is* shown, `dokka-tools -> annotations`, is a real
 declared dependency: the plugin uses `io.spine.annotation.Internal`. The
 reverse direction is a documentation-time dependency on a published version,
 so it constrains nothing about build order.
@@ -719,8 +880,8 @@ so it constrains nothing about build order.
 Declared production-scope dependencies between the repositories — the
 structure of the published artifacts. For readability the diagram omits edges
 implied by longer paths: `c --> b --> a` means `c` also depends on `a`
-directly. Arrows point at the dependency. The complete relation (production
-and test scope) is the machine-readable list at the bottom of this file.
+directly. Arrows point at the dependency. The complete relation (production,
+build, and test scope) is the machine-readable list at the bottom of this file.
 References that merely manage versions — `force(...)`, `constraints`,
 `exclude` — are not dependencies and create no edge.
 
@@ -744,6 +905,22 @@ pairs, never in the production diagram.</summary>
 flowchart BT
 EOF
         printf '%s\n' "$scoped" | awk '$3 == "test" {print $1 " " $2}' \
+            | forward_edges | sort | while read -r line; do
+            [ -n "$line" ] && echo "    ${line#* } --> ${line% *}"
+        done
+        cat <<'EOF'
+```
+
+</details>
+
+<details>
+<summary>Build-time dependencies (Gradle plugins on the build-script classpath
+and code generators, not declared in the published POMs).</summary>
+
+```mermaid
+flowchart BT
+EOF
+        printf '%s\n' "$scoped" | awk '$3 == "build" {print $1 " " $2}' \
             | forward_edges | sort | while read -r line; do
             [ -n "$line" ] && echo "    ${line#* } --> ${line% *}"
         done
@@ -811,7 +988,7 @@ order — must land here, reviewed, first.
 
 ## Complete dependency list (machine-readable)
 
-Every direct **declared** dependency (production and test scope), one
+Every direct **declared** dependency (production, build, and test scope), one
 `dependent dependency` pair per line — the left repository depends on
 artifacts published by the right one. Both directions of the mutual pairs are
 included; version-management references are excluded; the diagrams above are
@@ -825,37 +1002,65 @@ EOF
     mv "$tmp" "$GRAPH_FILE"
 }
 
-# Warn about floor edges that do NOT close a cycle: when consumer C depends on
-# provider P, P is later in the canonical order, and P has no (transitive)
-# dependency back on C, the pair is a plain one-way dependency and the order
-# itself should change — C belongs after P. (This audit is what catches a
-# mis-seeded canonical order; it found ProtoTap being placed before tool-base.)
-audit_order() { # $1: full "up down" relation
-    local rel="$1"
+# Check the canonical order against its rule (see repos_all) and report every
+# floor edge — consumer C depends on provider P, which is later in the order —
+# that the order could avoid:
+#  - P has no (transitive) dependency back on C at all: the pair is a plain
+#    one-way dependency, and C belongs after P. (This check caught ProtoTap
+#    being placed before tool-base.)
+#  - C depends on P in production code, and P reaches C back only through
+#    test or build-time dependencies: P belongs before C, so that only the
+#    tests or the build of P use the previous generation of C. Otherwise C's published POMs depend on the
+#    previous generation of P, a snapshot in a release wave. (This check
+#    catches base-libraries placed before reflect, and core-jvm-compiler
+#    placed before core-jvm.)
+# Production-scope cycles remain; their floor edges are the documented lag.
+# Returns non-zero when anything is reported.
+audit_order() { # $1: scoped "up down scope" relation
+    local scoped="$1" i=1 repo
     {
-        printf '%s\n' "$rel" | sed 's/^/R /'
-        printf '%s\n' "$rel" | floor_edges | sed 's/^/F /'
+        for repo in $(repos_all); do echo "O $repo $i"; i=$((i + 1)); done
+        printf '%s\n' "$scoped" | grep . | sed 's/^/R /'
     } | awk '
-    $1 == "R" { dep[$3 SUBSEP $2] = 1; seen[$2] = 1; seen[$3] = 1; next }
-    $1 == "F" { M++; fp[M] = $2; fc[M] = $3 }
+    $1 == "O" { pos[$2] = $3; next }
+    $1 == "R" {
+        dep[$3 SUBSEP $2] = 1; if ($4 == "main") mdep[$3 SUBSEP $2] = 1
+        seen[$2] = 1; seen[$3] = 1
+        E++; up[E] = $2; down[E] = $3; scope[E] = $4
+    }
     END {
         for (x in seen) nodes[++N] = x
-        for (i = 1; i <= N; i++) for (j = 1; j <= N; j++)
+        for (i = 1; i <= N; i++) for (j = 1; j <= N; j++) {
             r[nodes[i] SUBSEP nodes[j]] = dep[nodes[i] SUBSEP nodes[j]]
-        for (k = 1; k <= N; k++) for (i = 1; i <= N; i++) for (j = 1; j <= N; j++)
+            mr[nodes[i] SUBSEP nodes[j]] = mdep[nodes[i] SUBSEP nodes[j]]
+        }
+        for (k = 1; k <= N; k++) for (i = 1; i <= N; i++) for (j = 1; j <= N; j++) {
             if (r[nodes[i] SUBSEP nodes[k]] && r[nodes[k] SUBSEP nodes[j]])
                 r[nodes[i] SUBSEP nodes[j]] = 1
-        for (m = 1; m <= M; m++)
-            if (!r[fp[m] SUBSEP fc[m]])
-                printf "!! order: %s depends on %s one-way — consider moving %s after %s\n", fc[m], fp[m], fc[m], fp[m]
+            if (mr[nodes[i] SUBSEP nodes[k]] && mr[nodes[k] SUBSEP nodes[j]])
+                mr[nodes[i] SUBSEP nodes[j]] = 1
+        }
+        for (e = 1; e <= E; e++) {
+            p = up[e]; c = down[e]
+            if (pos[p] < pos[c]) continue          # a forward edge: built in order
+            if (!r[p SUBSEP c]) {
+                printf "!! order: %s depends on %s one-way — move %s after %s\n", c, p, c, p
+                bad++
+            } else if (scope[e] == "main" && !mr[p SUBSEP c]) {
+                printf "!! order: %s depends on %s in production code, and %s depends back on %s only in tests or at build time — move %s before %s\n", c, p, p, c, p, c
+                bad++
+            }
+        }
+        exit (bad > 0)
     }' >&2
 }
 
 cmd_graph() {
     local check=0
     [ "${1:-}" = "--check" ] && check=1
-    local fresh stored
-    fresh="$(derive_edges)"
+    local scoped fresh stored
+    scoped="$(derive_scoped)"
+    fresh="$(printf '%s\n' "$scoped" | plain_edges)"
     stored="$(stored_edges)"
     if [ "$check" = 1 ]; then
         [ -f "$GRAPH_FILE" ] || { warn "no $GRAPH_FILE — run: ./cascade graph"; exit 3; }
@@ -866,12 +1071,15 @@ cmd_graph() {
             exit 3
         fi
         note "dependency graph is current ($(printf '%s\n' "$fresh" | grep -c . ) edges)"
-        audit_order "$fresh"
+        audit_order "$scoped" || {
+            warn "the canonical order breaks its rule — fix repos_all() in ./cascade, then run: ./cascade graph"
+            exit 3
+        }
         return 0
     fi
     write_graph
     note "wrote $GRAPH_FILE ($(printf '%s\n' "$fresh" | grep -c .) edges) — review, then commit via the normal docs process"
-    audit_order "$fresh"
+    audit_order "$scoped" || warn "the canonical order breaks its rule — fix repos_all() in ./cascade, then run: ./cascade graph"
 }
 
 # ---------------------------------------------------------------------------
@@ -929,6 +1137,15 @@ wave_repos() { mget "$1" '.repos | keys[]'; }
 
 upstreams_of() { # <wave> <repo> -> in-wave upstreams (space list)
     mget "$1" --arg r "$2" '.repos[$r].upstreams[]?' 2>/dev/null | tr '\n' ' ' | sed 's/ $//'
+}
+
+# The wave artifacts the repo builds against at their wave versions: its in-wave
+# upstreams, and every other wave artifact whose pin `prep` moved (see "Which pins
+# follow the wave"). Shipping waits for all of them, and a park of any blocks it.
+pinned_ups() { # <wave> <repo> -> space list
+    mget "$1" --arg r "$2" \
+        '[(.repos[$r].upstreams // [])[], ((.repos[$r].pin_vector // {}) | keys[])] | unique | .[]' \
+        2>/dev/null | tr '\n' ' ' | sed 's/ $//'
 }
 
 # ---------------------------------------------------------------------------
@@ -1197,16 +1414,19 @@ derive_state() { # <wave> <repo> -> prints state
     edit_done "$wave" "$repo" || { echo pulled; return; }
 
     # pinned: by CONTENT — every recorded pin still present in the pin files.
-    local ok=1 up pf pv have
-    for up in $(upstreams_of "$wave" "$repo"); do
+    local ok=1 up pv have found
+    for up in $(pinned_ups "$wave" "$repo"); do
         pv="$(mget "$wave" --arg r "$repo" --arg u "$up" '.repos[$r].pin_vector[$u] // empty')"
         [ -n "$pv" ] || { ok=0; break; }
-        pf="$SUMMIT/$repo/buildSrc/src/main/kotlin/io/spine/dependency/local/$(repo_pin_file "$up")"
+        found=0
         for c in $(repo_track_constants "$up"); do
             have="$(read_pin_constant_at "$dir" "$branch" \
                     "buildSrc/src/main/kotlin/io/spine/dependency/local/$(repo_pin_file "$up")" "$c")"
+            [ -n "$have" ] || continue
+            found=1
             [ "$have" = "$pv" ] || { ok=0; break 2; }
         done
+        [ "$found" = 1 ] || { ok=0; break; }
     done
     [ "$ok" = 1 ] || { echo pulled; return; }
 
@@ -1277,27 +1497,44 @@ cmd_status() {
     # the script and a second, confusing error would follow.
     local wave; wave="${1:-$(active_wave)}"
     [ -f "$(manifest_path "$wave")" ] || die "no manifest for wave '$wave'"
-    local repo st blocked up upst wbranch
+    local repo st blocked up upst wbranch blocked_set=" "
     wbranch="$(mget "$wave" .branch)"
     printf '%-20s %-17s %-24s %s\n' REPO STATE VERSION NOTE
     for repo in $(mget "$wave" '.order[]'); do
         mget "$wave" --arg r "$repo" '.repos[$r] // empty' | grep -q . || continue
         st="$(derive_state "$wave" "$repo")"
         # blocked is derived, never stored: some transitive upstream parked/halted.
+        # `.order` is topological, so one pass propagates the block, as in `next`.
         blocked=""
         if [ "$st" != parked ]; then
-            for up in $(upstreams_of "$wave" "$repo"); do
+            for up in $(pinned_ups "$wave" "$repo"); do
                 upst="$(mget "$wave" --arg r "$up" '.repos[$r].state // empty')"
-                [ "$upst" = parked ] && blocked="blocked by $up"
+                case "$blocked_set" in *" $up "*) upst=parked ;; esac
+                [ "$upst" = parked ] && { blocked="blocked by $up"; break; }
             done
         fi
-        mset "$wave" '.repos[$r].state = $s' --arg r "$repo" --arg s "$st"
+        [ -z "$blocked" ] || blocked_set="$blocked_set$repo "
+        # How far an open wave PR is on its way to review, for `next` (READY).
+        local readiness=""
+        [ "$st" = pr-open ] && readiness="$(pr_readiness "$(wave_pr_url "$wave" "$repo")")"
+        mset "$wave" '.repos[$r].state = $s | .repos[$r].pr_readiness = (if $p == "" then null else $p end)' \
+            --arg r "$repo" --arg s "$st" --arg p "$readiness"
         local note
         note="$(mget "$wave" --arg r "$repo" '.repos[$r].parked // ""')"
+        case "$readiness" in
+            green)   note="draft, all checks passed — next: ./cascade ready $repo" ;;
+            pending) note="draft, checks running" ;;
+            failing) note="draft, a check failed — see: gh pr checks $(wave_pr_url "$wave" "$repo")" ;;
+            ready)   note="in review" ;;
+        esac
         [ "$st" = publish-failed ] && note="publish run failed: $(publish_verdict "$wave" "$repo" | cut -d' ' -f2)"
         [ "$st" = collision ] \
             && note="$BASE took this version first — merge $BASE, then: ./cascade refresh $repo"
-        printf '%-20s %-17s %-24s %s\n' "$repo" "${blocked:+blocked}${blocked:-$st}" \
+        # A blocked repo reads `blocked` in STATE, once, and its NOTE names the
+        # blocker.
+        local shown="$st"
+        [ -z "$blocked" ] || shown=blocked
+        printf '%-20s %-17s %-24s %s\n' "$repo" "$shown" \
             "$(mget "$wave" --arg r "$repo" '.repos[$r].target_version // empty' \
                | grep . || version_of "$repo" "$wbranch" 2>/dev/null | grep . || echo "—")" \
             "${blocked:-$note}"
@@ -1324,7 +1561,7 @@ cmd_next() {
     local blocked_set=" " repo up upst
     for repo in $(mget "$wave" '.order[]'); do
         mget "$wave" --arg r "$repo" '.repos[$r] // empty' | grep -q . || continue
-        for up in $(upstreams_of "$wave" "$repo"); do
+        for up in $(pinned_ups "$wave" "$repo"); do
             upst="$(mget "$wave" --arg r "$up" '.repos[$r].state // empty')"
             case "$blocked_set" in *" $up "*) upst=parked ;; esac
             [ "$upst" = parked ] && { blocked_set="$blocked_set$repo "; break; }
@@ -1345,7 +1582,7 @@ cmd_next() {
             built|published-local)
                 # Ship needs every in-wave upstream published; else we wait.
                 upok=1
-                for up in $(upstreams_of "$wave" "$repo"); do
+                for up in $(pinned_ups "$wave" "$repo"); do
                     upst="$(mget "$wave" --arg r "$up" '.repos[$r].state // empty')"
                     [ "$upst" = published-remote ] || upok=0
                 done
@@ -1354,13 +1591,20 @@ cmd_next() {
                 else actions="$actions WAIT-UPSTREAM:$repo"; fi ;;
             pr-ready)
                 upok=1
-                for up in $(upstreams_of "$wave" "$repo"); do
+                for up in $(pinned_ups "$wave" "$repo"); do
                     upst="$(mget "$wave" --arg r "$up" '.repos[$r].state // empty')"
                     [ "$upst" = published-remote ] || upok=0
                 done
                 if [ "$upok" = 1 ]; then actions="$actions SHIP:$repo"
                 else actions="$actions WAIT-UPSTREAM:$repo"; fi ;;
-            pr-open)  actions="$actions WAIT-REVIEW:$repo" ;;
+            # A draft whose checks all passed is marked ready, which requests
+            # the review; until then, and after, the PR waits for its review.
+            pr-open)
+                if [ "$(mget "$wave" --arg r "$repo" '.repos[$r].pr_readiness // empty')" = green ]; then
+                    actions="$actions READY:$repo"
+                else
+                    actions="$actions WAIT-REVIEW:$repo"
+                fi ;;
             merged)   actions="$actions WAIT-PUBLISH:$repo" ;;
             # The publish run failed after the merge; a human fixes the build
             # and publishes a new version. Downstream repos keep waiting.
@@ -1373,8 +1617,20 @@ cmd_next() {
         esac
     done
     if [ "$done_all" = 1 ]; then
-        if [ "$(mget "$wave" '.closing_pr // empty')" = "" ]; then actions="CLOSE"
-        else actions="DONE"; fi
+        local closing; closing="$(mget "$wave" '.closing_pr // empty')"
+        if [ -z "$closing" ]; then
+            actions="CLOSE"
+        else
+            # The closing PR opens as a draft too. One closed unmerged recorded
+            # no vector: stage and ship it again. A failed `gh` call proves
+            # nothing either way, so it waits rather than calling the wave done.
+            case "$(pr_readiness "$closing")" in
+                green)        actions="READY:config" ;;
+                ready|merged) actions="DONE" ;;
+                closed)       actions="CLOSE" ;;
+                *)            actions="WAIT-REVIEW:config" ;;
+            esac
+        fi
     fi
     [ -z "$actions" ] && actions="WAIT"
     if [ "$json" = 1 ]; then
@@ -1538,6 +1794,68 @@ $(printf '%s\n' "$dropped" | sed 's/^/    /')"
     fi
 }
 
+# ---------------------------------------------------------------------------
+# Which pins follow the wave
+#
+# A repo's build resolves every artifact it names at the repo's own pin in
+# `buildSrc/.../dependency/local/`, and the graph sees only some of those names:
+# a `force(...)` list, which pins Base, Reflect, Time, ToolBase, and Logging in
+# most root build scripts, creates no edge. So `prep` moves the tracking
+# constants (`repo_track_constants`) of every pin of a wave artifact, not only
+# of the manifest's upstreams, and records each in `pin_vector`. A pin stays
+# where it is when the artifact has no wave version this repo can build
+# against: it is outside the wave, a park holds it, or it comes later in the
+# wave's order. Nested objects (`ToolBase.JavadocFilter`) and the
+# published-floor constants never move here; `close` advances the floors.
+# ---------------------------------------------------------------------------
+
+# The version the wave builds of <up>: the target of a retarget wave, the version
+# a ripple seed was given, or else the one on <up>'s wave branch, or on its base.
+wave_version_of() { # <wave> <up> <branch>
+    local v
+    if [ "$(mget "$1" .kind)" = retarget ]; then
+        mget "$1" .target
+        return
+    fi
+    if [ "$2" = "$(mget "$1" '.seed.repo // empty')" ] && [ -n "$(mget "$1" '.seed.version // empty')" ]; then
+        mget "$1" .seed.version
+        return
+    fi
+    v="$(version_of "$2" "$3" 2>/dev/null || true)"
+    [ -n "$v" ] || v="$(version_of "$2")"
+    printf '%s\n' "$v"
+}
+
+# Whether the repo's pin of <up>, which is not one of its upstreams, follows the
+# wave: <up> is a library of this wave, no park holds it, and the wave's order
+# builds it before the repo.
+follows_wave() { # <wave> <repo> <up>
+    [ "$(mget "$1" --arg u "$3" '.repos[$u].class // empty')" = library ] || return 1
+    [ -z "$(mget "$1" --arg u "$3" '.repos[$u].parked // empty')" ] || return 1
+    [ "$(mget "$1" --arg r "$2" --arg u "$3" \
+          '(.order | index($u)) as $a | (.order | index($r)) as $b
+           | $a != null and $b != null and $a < $b')" = true ]
+}
+
+# Moves the constants of <up> that track the wave in its pin file to <version>,
+# verifying each rewrite. Exits 3 when the file declares none of them, or a
+# rewrite fails.
+repin() { # <repo> <up> <pin file> <version>  (cwd: the repo)
+    local repo="$1" up="$2" pf="$3" ver="$4" c cur nfound found=0
+    for c in $(repo_track_constants "$up"); do
+        cur="$(read_pin_constant "$pf" "$c")"
+        [ -n "$cur" ] || continue
+        found=1
+        [ "$cur" = "$ver" ] && continue
+        write_pin_constant "$pf" "$c" "$cur" "$ver"
+        nfound="$(grep -cE "$(pin_const_re "$c")${ver//./\\.}\"" "$pf" || true)"
+        [ "$nfound" -ge 1 ] || { git checkout -- "$pf"; warn "pin edit verification failed for $up.$c in $repo — fix by hand, then re-run: ./cascade prep $repo"; exit 3; }
+    done
+    [ "$found" = 1 ] || {
+        warn "no constant of $up ($(repo_track_constants "$up")) found in $repo/$pf — edit by hand (cascade-adapt), then re-run: ./cascade prep $repo"
+        exit 3; }
+}
+
 cmd_prep() {
     local repo="${1:?usage: cascade prep <repo>}" wave
     wave="$(active_wave)"
@@ -1593,31 +1911,27 @@ cmd_prep() {
     # The wave's edit step, if it carries one (see EDITS).
     apply_edit "$wave" "$repo"
 
-    # Apply the wave's pin deltas (in-wave upstreams only).
-    local up upver pf c cur cur_re nfound
+    # Apply the wave's pin deltas: the in-wave upstreams, then every other pin of a
+    # wave artifact (see "Which pins follow the wave").
+    local up upver pf cur_re pinned=" "
     for up in $(upstreams_of "$wave" "$repo"); do
-        case "$(mget "$wave" .kind)" in
-            retarget) upver="$(mget "$wave" .target)" ;;
-            *)
-                if [ "$up" = "$(mget "$wave" '.seed.repo // empty')" ] \
-                   && [ -n "$(mget "$wave" '.seed.version // empty')" ] ; then
-                    upver="$(mget "$wave" '.seed.version')"
-                else
-                    upver="$(version_of "$up" "$branch" 2>/dev/null || true)"
-                    [ -n "$upver" ] || upver="$(version_of "$up")"
-                fi ;;
-        esac
+        upver="$(wave_version_of "$wave" "$up" "$branch")"
         [ -n "$upver" ] || die "cannot determine wave version of upstream $up (has its prep run?)"
         pf="buildSrc/src/main/kotlin/io/spine/dependency/local/$(repo_pin_file "$up")"
         [ -f "$pf" ] || die "$repo has no $pf — unexpected layout"
-        for c in $(repo_track_constants "$up"); do
-            cur="$(read_pin_constant "$pf" "$c")"
-            [ -n "$cur" ] || { warn "constant $c not found in $repo/$pf — edit by hand (cascade-adapt), then re-run: ./cascade prep $repo"; exit 3; }
-            [ "$cur" = "$upver" ] && continue
-            write_pin_constant "$pf" "$c" "$cur" "$upver"
-            nfound="$(grep -cE "$(pin_const_re "$c")${upver//./\\.}\"" "$pf" || true)"
-            [ "$nfound" -ge 1 ] || { git checkout -- "$pf"; warn "pin edit verification failed for $up.$c in $repo — fix by hand, then re-run: ./cascade prep $repo"; exit 3; }
-        done
+        repin "$repo" "$up" "$pf" "$upver"
+        mset "$wave" '.repos[$r].pin_vector[$u] = $v' --arg r "$repo" --arg u "$up" --arg v "$upver"
+        pinned="$pinned$up "
+    done
+    for pf in buildSrc/src/main/kotlin/io/spine/dependency/local/*.kt; do
+        [ -f "$pf" ] || continue
+        up="$(pin_file_repo "$(basename "$pf")")"
+        { [ -n "$up" ] && [ "$up" != "$repo" ]; } || continue
+        case "$pinned" in *" $up "*) continue ;; esac
+        follows_wave "$wave" "$repo" "$up" || continue
+        upver="$(wave_version_of "$wave" "$up" "$branch")"
+        [ -n "$upver" ] || { warn "cannot determine the wave version of $up — $repo keeps its pin"; continue; }
+        repin "$repo" "$up" "$pf" "$upver"
         mset "$wave" '.repos[$r].pin_vector[$u] = $v' --arg r "$repo" --arg u "$up" --arg v "$upver"
     done
     if [ -n "$(git status --porcelain "buildSrc/src/main/kotlin/io/spine/dependency/local/" 2>/dev/null)" ]; then
@@ -1691,9 +2005,10 @@ BASE_PIN_FILE='buildSrc/src/main/kotlin/io/spine/dependency/local/Base.kt'
 # definitions in `Base.kt` and in config's `DependencyResolution.kt` do not
 # count; a call of `forceBaseInProtoTasks()` does. The names must be qualified
 # with `Base.`: `Annotations.kt` declares its own `versionForBuildScript`, which
-# is not the Base pin. Never fails: a no-match `git grep` exits 1.
+# is not the Base pin, and the deprecated `Base.annotationsForBuildScript` reads
+# that one. Never fails: a no-match `git grep` exits 1.
 buildscript_base_readers() { # (cwd: the repo)
-    git grep -lE '[Bb]ase\.(lib|annotations|version)ForBuildScript|forceBaseInProtoTasks\(\)' \
+    git grep -lE '[Bb]ase\.(lib|version)ForBuildScript|forceBaseInProtoTasks\(\)' \
         -- '*.kt' '*.kts' ":!$BASE_PIN_FILE" ':!buildSrc/src/main/kotlin/DependencyResolution.kt' \
         || true
 }
@@ -1811,7 +2126,7 @@ cmd_ship() {
 
     # Upstream-published gate: every pinned in-wave version must be public.
     local up pv
-    for up in $(upstreams_of "$wave" "$repo"); do
+    for up in $(pinned_ups "$wave" "$repo"); do
         pv="$(mget "$wave" --arg r "$repo" --arg u "$up" '.repos[$r].pin_vector[$u] // empty')"
         [ -n "$pv" ] || continue
         # Re-bump drift the registry cannot reveal: the upstream re-bumped after
@@ -1848,7 +2163,7 @@ cmd_ship() {
 
     # Floor gate: every version pinned in this repo's own pin files must be
     # public, derived BY CONTENT (see unpublished_pins) -- the upstream gate
-    # above sees only forward upstreams recorded in pin_vector.
+    # above sees only the wave artifacts recorded in pin_vector.
     local floors wait_only up_r up_v where tv_up
     floors="$(unpublished_pins "$repo")"
     if [ -n "$floors" ]; then
@@ -2003,6 +2318,37 @@ cmd_buildscript_base() {
 }
 
 # ---------------------------------------------------------------------------
+# ready — mark a draft wave PR ready for review once its checks pass
+# ---------------------------------------------------------------------------
+
+# `next` prints READY:<repo> (READY:config for the closing PR) when a draft's
+# checks have all passed. Marking it ready makes the ruleset request the Copilot
+# review then, after CI, and never before (see pr_readiness).
+cmd_ready() {
+    local target="${1:?usage: cascade ready <repo> | config}" wave url
+    wave="$(active_wave)"
+    if [ "$target" = config ]; then
+        url="$(mget "$wave" '.closing_pr // empty')"
+        [ -n "$url" ] || die "no closing PR recorded — run: ./cascade close"
+    else
+        mget "$wave" --arg r "$target" '.repos[$r] // empty' | grep -q . \
+            || die "$target is not a repository of wave $wave"
+        url="$(wave_pr_url "$wave" "$target")"
+        [ -n "$url" ] || die "$target has no wave PR — run: ./cascade ship $target"
+    fi
+    case "$(pr_readiness "$url")" in
+        green)
+            gh pr ready "$url"
+            note "marked ready for review: $url" ;;
+        ready|merged) note "$url is not a draft — nothing to do" ;;
+        pending) warn "waiting: checks still running on $url"; exit 4 ;;
+        failing) warn "a check failed on $url — inspect it: gh pr checks $url"; exit 3 ;;
+        closed)  die "$url is closed" ;;
+        *)       die "cannot read $url — check: gh auth status" ;;
+    esac
+}
+
+# ---------------------------------------------------------------------------
 # await — background watcher: exit 0 the moment the action set changes
 # ---------------------------------------------------------------------------
 
@@ -2035,8 +2381,13 @@ cmd_close() {
     local wave ship=0
     wave="$(active_wave)"
     require_intact "$wave"
-    [ "${1:-}" = "--ship" ] && ship=1
-    local cfg="$SUMMIT/config" vbranch repo tv pf c cur cur_re
+    case "${1:-}" in
+        "") ;;
+        --ship) ship=1 ;;
+        --record) record_closing_pr "$wave" "${2:-}"; return ;;
+        *) die "usage: cascade close [--ship | --record <closing PR URL>]" ;;
+    esac
+    local cfg="$SUMMIT/config" vbranch repo tv pf c cur found
     vbranch="$(mget "$wave" .wave)-vector"
     require_submodule config
 
@@ -2049,12 +2400,20 @@ cmd_close() {
     done
 
     cd "$cfg"
+    if [ "$ship" = 1 ]; then
+        ship_vector "$wave" "$vbranch"
+        return
+    fi
     if [ "$(git rev-parse --abbrev-ref HEAD)" != "$vbranch" ]; then
         git fetch --quiet origin "$BASE"; git checkout -q "$BASE"; git pull --ff-only --quiet origin "$BASE"
         git switch -q -c "$vbranch" 2>/dev/null || git switch -q "$vbranch"
     fi
-    # Advance every constant — track AND published-floor — to the wave versions,
-    # all provably published by the precondition above.
+    # Advance the repo's own constants — track AND published-floor
+    # (`repo_vector_constants`) — to the wave versions, all provably published by
+    # the precondition above. Never back: a constant already above the wave
+    # version was moved on purpose and stays (`CoreJvmCompiler.version` was set
+    # to `2.0.0-M2-SNAPSHOT.001` by hand when the `2.0.0-M1` wave closed), and so
+    # does one that `version_order` cannot rank, with a warning.
     for repo in $(wave_repos "$wave"); do
         [ "$(meta_class "$repo")" = library ] || continue
         [ "$(mget "$wave" --arg r "$repo" '.repos[$r].parked // empty')" != "" ] && continue
@@ -2065,47 +2424,97 @@ cmd_close() {
         # object declares a different artifact on its own version line — e.g.
         # `ToolBase.JavadocFilter.version` is `spine-javadoc-filter`, versioned
         # independently of `tool-base`. Matching it would pin that artifact at a
-        # version it was never published under.
-        # A no-match `grep` exits 1, which under `pipefail` would abort the
-        # whole run; warn instead, so a pin file whose shape changed is loud
-        # rather than silently skipped.
-        pins="$(grep -oE "$(pin_const_re "$PIN_CONSTANTS")[^\"]+\"" "$pf" || true)"
-        [ -n "$pins" ] || warn "$repo: no version constant matched in $(basename "$pf") — left untouched"
-        printf '%s\n' "$pins" \
-        | while read -r line; do
-            [ -n "$line" ] || continue
-            c="$(printf '%s' "$line" | sed -E 's/.*val ([A-Za-z]+).*/\1/')"
-            cur="$(printf '%s' "$line" | sed -E 's/.*"([^"]+)".*/\1/')"
+        # version it was never published under. A pin file whose shape changed
+        # is loud rather than silently skipped.
+        found=0
+        for c in $(repo_vector_constants "$repo"); do
+            cur="$(read_pin_constant "$pf" "$c")"
+            [ -n "$cur" ] || continue
+            found=1
             [ "$cur" = "$tv" ] && continue
-            write_pin_constant "$pf" "$c" "$cur" "$tv"
+            case "$(version_order "$cur" "$tv")" in
+                ">") note "$repo: kept $(basename "$pf" .kt).$c = $cur, above the wave's $tv" ;;
+                "?") warn "$repo: cannot rank $(basename "$pf" .kt).$c = $cur against $tv — left untouched; move it by hand if it is older" ;;
+                *)   write_pin_constant "$pf" "$c" "$cur" "$tv" ;;
+            esac
         done
+        [ "$found" = 1 ] || warn "$repo: no version constant matched in $(basename "$pf") — left untouched"
     done
     if [ -n "$(git status --porcelain buildSrc/src/main/kotlin/io/spine/dependency/local/)" ]; then
         git add buildSrc/src/main/kotlin/io/spine/dependency/local/
         git commit -q -m "Update local dependency pins"
     fi
-    if [ "$ship" = 1 ]; then
-        # Same gate as `ship`. The script's own `git push`/`gh pr create` never
-        # reach the PreToolUse hooks, so without this the documented
-        # close -> pre-pr -> close --ship review step rests on operator memory.
-        local gitdir chead s_head s_status
-        gitdir="$(git rev-parse --absolute-git-dir)"; chead="$(git rev-parse HEAD)"
-        s_head="$(sed -n 's/^head=//p' "$gitdir/pre-pr.ok" 2>/dev/null || true)"
-        s_status="$(sed -n 's/^status=//p' "$gitdir/pre-pr.ok" 2>/dev/null || true)"
-        { [ "$s_status" = PASS ] && [ "$s_head" = "$chead" ]; } \
-            || { warn "no PASS pre-pr sentinel for HEAD in config — run the pre-pr skill there, then: ./cascade close --ship"; exit 3; }
-        git push -u origin "$vbranch"
+    warn "vector staged on config branch '$vbranch' — run the pre-pr skill in config, then: ./cascade close --ship"
+    exit 3
+}
+
+# Pushes the vector `close` staged and opens the closing PR. It ships the branch as
+# `pre-pr` reviewed it and re-pins nothing: a pin edited there by hand, at an
+# off-wave version on purpose, must survive (in the `2.0.0-M1` wave the re-pin
+# reverted `CoreJvmCompiler` from `2.0.0-M2-SNAPSHOT.001` to `M1`).
+ship_vector() { # <wave> <vector branch>  (cwd: config)
+    local wave="$1" vbranch="$2" gitdir chead s_head s_status url unpub up_r up_v where
+    [ "$(git rev-parse --abbrev-ref HEAD)" = "$vbranch" ] \
+        || die "config is not on '$vbranch' — check it out, or stage the vector first: ./cascade close"
+    [ -z "$(git status --porcelain -- buildSrc/src/main/kotlin/io/spine/dependency/local/)" ] \
+        || { warn "config has uncommitted pin edits — commit them, run the pre-pr skill there, then: ./cascade close --ship"; exit 3; }
+    # Every pin the vector ships must resolve. `close` proved the wave's own
+    # versions published, but nothing proves a constant it kept above the wave's
+    # version, or a pin set here by hand: check the vector as it stands, without
+    # rewriting it. Those are off-wave versions, so nothing to wait for.
+    unpub="$(unpublished_pins config)"
+    if [ -n "$unpub" ]; then
+        warn "the vector pins versions the registry does not serve:"
+        while read -r up_r up_v where; do
+            [ -n "$up_r" ] && warn "  $where -> $up_r $up_v"
+        done <<EOF
+$unpub
+EOF
+        warn "publish them or move the pins, commit, run the pre-pr skill in config, then: ./cascade close --ship"
+        exit 3
+    fi
+    # Same gate as `ship`. The script's own `git push`/`gh pr create` never
+    # reach the PreToolUse hooks, so without this the documented
+    # close -> pre-pr -> close --ship review step rests on operator memory.
+    gitdir="$(git rev-parse --absolute-git-dir)"; chead="$(git rev-parse HEAD)"
+    s_head="$(sed -n 's/^head=//p' "$gitdir/pre-pr.ok" 2>/dev/null || true)"
+    s_status="$(sed -n 's/^status=//p' "$gitdir/pre-pr.ok" 2>/dev/null || true)"
+    { [ "$s_status" = PASS ] && [ "$s_head" = "$chead" ]; } \
+        || { warn "no PASS pre-pr sentinel for HEAD in config — run the pre-pr skill there, then: ./cascade close --ship"; exit 3; }
+    git push -u origin "$vbranch"
+    url="$(open_pr_url config "$vbranch")"
+    if [ -z "$url" ]; then
         # A draft, as in `ship`: the ruleset requests a Copilot review for every PR
         # opened as ready. Mark it ready once all its checks pass.
         gh pr create --draft -R "$ORG/config" --base "$BASE" --head "$vbranch" \
             --title "Record the \`$wave\` version vector" \
             --body "Advances \`io.spine.dependency.local\` pins to the versions published by wave \`$wave\`. All versions verified present in the registry before this PR was opened."
-        mset "$wave" '.closing_pr = $u' --arg u "$(gh pr view "$vbranch" -R "$ORG/config" --json url --jq .url)"
-        checkpoint_state "$wave" || true
-    else
-        warn "vector staged on config branch '$vbranch' — run the pre-pr skill in config, then: ./cascade close --ship"
-        exit 3
+        url="$(open_pr_url config "$vbranch")"
     fi
+    [ -n "$url" ] || die "no open PR from '$vbranch' in $ORG/config after close --ship"
+    mset "$wave" '.closing_pr = $u' --arg u "$url"
+    checkpoint_state "$wave" || true
+}
+
+# Records a closing PR opened by hand, e.g. from a vector branch `close --ship`
+# could not ship, so that `next` stops asking for CLOSE. The PR must be one of
+# `config`'s, open or merged.
+record_closing_pr() { # <wave> <url>
+    local wave="$1" url="$2" prefix="https://github.com/$ORG/config/pull/" got state old
+    case "${url#"$prefix"}" in
+        "$url"|""|*[!0-9]*) die "usage: cascade close --record ${prefix}<number>" ;;
+    esac
+    read -r got state <<EOF
+$(gh pr view "$url" --json url,state --jq '"\(.url) \(.state)"' 2>/dev/null || true)
+EOF
+    [ -n "$got" ] || die "cannot read $url — check the number and: gh auth status"
+    [ "$state" != CLOSED ] || die "$url was closed without merging — it records no vector"
+    old="$(mget "$wave" '.closing_pr // empty')"
+    [ -z "$old" ] || [ "$old" = "$got" ] || note "replacing the recorded closing PR $old"
+    mset "$wave" '.closing_pr = $u' --arg u "$got"
+    printf -- '- %s — closing PR recorded: %s\n' "$(date +%F)" "$got" >> "$TASKS_DIR/$wave.md"
+    checkpoint_state "$wave" || true
+    note "closing PR recorded: $got"
 }
 
 # ---------------------------------------------------------------------------
@@ -2148,16 +2557,18 @@ case "$CMD" in
     park)    cmd_park "$@" ;;
     resume)  cmd_resume "$@" ;;
     buildscript-base) cmd_buildscript_base "$@" ;;
+    ready)   cmd_ready "$@" ;;
     await)   cmd_await "$@" ;;
     close)   cmd_close "$@" ;;
     *) cat <<EOF
 usage: cascade <subcommand> [args] [--wave <slug>]
 
 wave:      graph [--check] | plan --kind <k> [...] | status | next [--json]
-           await [--timeout-min N] | close [--ship]
+           await [--timeout-min N] | close [--ship | --record <url>]
 per repo:  prep <repo> | build <repo> | ship <repo> | refresh <repo>
            park <repo> --reason "..." | resume <repo>
            buildscript-base <repo> follow | keep --reason "..."
+           ready <repo> | ready config
 
 See docs/rollout/rebuild.md for the playbook and docs/dependency-graph.md
 for the build-order contract.

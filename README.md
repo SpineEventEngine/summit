@@ -32,6 +32,7 @@ does against the SDK repositories above.
 
 | Submodule                          | Role                                                              |
 |------------------------------------|-------------------------------------------------------------------|
+| [`annotations`][annotations]       | Annotations for marking the API of Spine SDK and its users        |
 | [`base-libraries`][base-libraries] | The framework's base types and utilities                          |
 | [`reflect`][reflect]               | Utilities for working with reflection in Java and Kotlin projects |
 | [`logging`][logging]               | Fluent logging API for Kotlin projects                            |
@@ -112,6 +113,7 @@ available skills are described in [`AGENTS.md`](AGENTS.md).
 [spine-org]: https://github.com/SpineEventEngine
 [agents]: https://github.com/SpineEventEngine/agents
 [config]: https://github.com/SpineEventEngine/config
+[annotations]: https://github.com/SpineEventEngine/annotations
 [base-libraries]: https://github.com/SpineEventEngine/base-libraries
 [reflect]: https://github.com/SpineEventEngine/reflect
 [logging]: https://github.com/SpineEventEngine/logging
