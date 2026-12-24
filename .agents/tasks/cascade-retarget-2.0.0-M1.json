@@ -1,0 +1,658 @@
+{
+  "schema": 1,
+  "wave": "cascade-retarget-2.0.0-M1",
+  "kind": "retarget",
+  "created": "2026-12-18T18:49:43Z",
+  "base": "master",
+  "config_sha": "e03c30f8d1338933fe35e1ecf115e41e5a1852e1",
+  "seed": null,
+  "target": "2.0.0-M1",
+  "edit": {
+    "kind": "copyright",
+    "year": "2026"
+  },
+  "branch": "cascade-retarget-2.0.0-M1",
+  "halted": null,
+  "order": [
+    "base-libraries",
+    "reflect",
+    "logging",
+    "testlib",
+    "dokka-tools",
+    "tool-base",
+    "ProtoTap",
+    "compiler",
+    "validation",
+    "core-jvm-compiler",
+    "base-types",
+    "change",
+    "time",
+    "money",
+    "core-jvm",
+    "jdbc-storage",
+    "gcloud-jvm",
+    "delivery",
+    "BuildSpeed"
+  ],
+  "repos": {
+    "base-libraries": {
+      "upstreams": [],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-base"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {},
+      "adapt_rounds": 0,
+      "built": {
+        "head": "a686e2b8a868c1cd0688879837fb50321a3a16fe",
+        "at": "2026-12-18T20:05:01Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/base-libraries/pull/985",
+        "head": "a686e2b8a868c1cd0688879837fb50321a3a16fe"
+      },
+      "parked": null
+    },
+    "reflect": {
+      "upstreams": [],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-reflect"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {},
+      "adapt_rounds": 0,
+      "built": {
+        "head": "eb0ca68d661bdaa1b1613ebab8c63628448fba5a",
+        "at": "2026-12-18T20:05:21Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/reflect/pull/18",
+        "head": "eb0ca68d661bdaa1b1613ebab8c63628448fba5a"
+      },
+      "parked": null
+    },
+    "logging": {
+      "upstreams": [
+        "base-libraries",
+        "reflect"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-logging"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "reflect": "2.0.0-M1"
+      },
+      "adapt_rounds": 0,
+      "built": {
+        "head": "26845f55706cf86098158c1ebbd4731d5f6b1249",
+        "at": "2026-12-21T16:15:43Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/logging/pull/156",
+        "head": "26845f55706cf86098158c1ebbd4731d5f6b1249"
+      },
+      "parked": null
+    },
+    "testlib": {
+      "upstreams": [
+        "logging"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine/tools",
+        "artifact": "base-testlib"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "logging": "2.0.0-M1"
+      },
+      "adapt_rounds": 1,
+      "built": {
+        "head": "07065e6bd1624d321f0569a39fcdcf70ccf83bb5",
+        "at": "2026-12-18T21:39:00Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/testlib/pull/19",
+        "head": "07065e6bd1624d321f0569a39fcdcf70ccf83bb5"
+      },
+      "parked": null
+    },
+    "dokka-tools": {
+      "upstreams": [
+        "base-libraries"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine/tools",
+        "artifact": "dokka-extensions"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1"
+      },
+      "adapt_rounds": 0,
+      "built": {
+        "head": "db0aa0af8479ea41821ec2c87594e419e2790a4e",
+        "at": "2026-12-18T20:09:42Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/dokka-tools/pull/15",
+        "head": "db0aa0af8479ea41821ec2c87594e419e2790a4e"
+      },
+      "parked": null
+    },
+    "tool-base": {
+      "upstreams": [
+        "base-libraries",
+        "logging",
+        "testlib"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine/tools",
+        "artifact": "jvm-tools"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1"
+      },
+      "adapt_rounds": 0,
+      "built": {
+        "head": "ffdbd6387ab1a9cba5d99b3a5eaadbe6e05de044",
+        "at": "2026-12-18T20:12:04Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/tool-base/pull/210",
+        "head": "ffdbd6387ab1a9cba5d99b3a5eaadbe6e05de044",
+        "note": "M1 first published by #209 (merge 57f51c25), Plugin Portal upload failed; #210 removed it and republished M1 from merge 688a79ab"
+      },
+      "parked": null
+    },
+    "ProtoTap": {
+      "upstreams": [
+        "base-libraries",
+        "logging",
+        "testlib",
+        "tool-base"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine/tools",
+        "artifact": "prototap-gradle-plugin"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1"
+      },
+      "adapt_rounds": 0,
+      "built": {
+        "head": "8d7028687690cdb672c8ec9dc52d6203a684c7e4",
+        "at": "2026-12-18T20:13:12Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/ProtoTap/pull/26",
+        "head": "8d7028687690cdb672c8ec9dc52d6203a684c7e4"
+      },
+      "parked": null
+    },
+    "compiler": {
+      "upstreams": [
+        "ProtoTap",
+        "base-libraries",
+        "logging",
+        "reflect",
+        "testlib",
+        "tool-base"
+      ],
+      "class": "library",
+      "version_property": "compilerVersion",
+      "probe": {
+        "group_path": "io/spine/tools",
+        "artifact": "compiler-jvm"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "ProtoTap": "2.0.0-M1",
+        "base-libraries": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "reflect": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1"
+      },
+      "adapt_rounds": 0,
+      "built": {
+        "head": "f813521418cb233d26b0130922d3ba49704da1c5",
+        "at": "2026-12-18T20:18:49Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/compiler/pull/118",
+        "head": "f813521418cb233d26b0130922d3ba49704da1c5"
+      },
+      "parked": null
+    },
+    "validation": {
+      "upstreams": [
+        "ProtoTap",
+        "base-libraries",
+        "compiler",
+        "logging",
+        "reflect",
+        "testlib",
+        "tool-base"
+      ],
+      "class": "library",
+      "version_property": "validationVersion",
+      "probe": {
+        "group_path": "io/spine/tools",
+        "artifact": "validation-java"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "ProtoTap": "2.0.0-M1",
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "reflect": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1"
+      },
+      "adapt_rounds": 1,
+      "built": {
+        "head": "6aa1e00b984bed16747c433e7619515905eb73ab",
+        "at": "2026-12-22T18:08:07Z",
+        "note": "built by CI on validation#350 (all 11 checks green); the local ./cascade build ran at 0707335574, and the commits since add only copyright headers and a workflow step"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/validation/pull/350",
+        "head": "cb8dd65b046b9fb98023fba1ad7e11d370efd6ef"
+      },
+      "parked": null
+    },
+    "core-jvm-compiler": {
+      "upstreams": [
+        "ProtoTap",
+        "base-libraries",
+        "compiler",
+        "logging",
+        "reflect",
+        "testlib",
+        "tool-base",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "coreJvmCompilerVersion",
+      "probe": {
+        "group_path": "io/spine/tools",
+        "artifact": "core-jvm-gradle-plugin"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "ProtoTap": "2.0.0-M1",
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "reflect": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 2,
+      "built": {
+        "head": "6036433b9d0f7dd7954a65eb972fb869466c4393",
+        "at": "2026-12-22T18:48:56Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/core-jvm-compiler/pull/161",
+        "head": "7a3e2d6b50fef1e00d0806955a2938e3f4213b3d",
+        "note": "M1 first merged by #157 (merge b9eb0ccb31); its Publish run 51453032851 failed at the Plugin Portal validation before any upload (no pluginMaven publication). #160 fixed that at .135; #161 republished M1 from merge 46486d08ba (run 51474670440)"
+      },
+      "parked": null
+    },
+    "base-types": {
+      "upstreams": [
+        "base-libraries",
+        "compiler",
+        "core-jvm-compiler",
+        "testlib",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-base-types"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 1,
+      "built": {
+        "head": "c7ddaf51bfc1b0aeea59b898ffd163484435cb00",
+        "at": "2026-12-24T01:39:51Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/base-types/pull/59",
+        "head": "c7ddaf51bfc1b0aeea59b898ffd163484435cb00"
+      },
+      "parked": null
+    },
+    "change": {
+      "upstreams": [
+        "base-libraries",
+        "compiler",
+        "core-jvm-compiler",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-change"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 1,
+      "built": {
+        "head": "0cb652481a3fec3c1b82540f470e7102dd5ec266",
+        "at": "2026-12-24T01:40:29Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/change/pull/12",
+        "head": "0cb652481a3fec3c1b82540f470e7102dd5ec266"
+      },
+      "parked": null
+    },
+    "time": {
+      "upstreams": [
+        "ProtoTap",
+        "base-libraries",
+        "compiler",
+        "core-jvm-compiler",
+        "logging",
+        "testlib",
+        "tool-base",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-time"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "ProtoTap": "2.0.0-M1",
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "tool-base": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 0,
+      "built": {
+        "head": "b05021d85aa16423b5f531a162c197bc52d86dfe",
+        "at": "2026-12-24T01:42:10Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/time/pull/206",
+        "head": "b05021d85aa16423b5f531a162c197bc52d86dfe"
+      },
+      "parked": null
+    },
+    "money": {
+      "upstreams": [
+        "base-libraries",
+        "compiler",
+        "core-jvm-compiler",
+        "logging",
+        "testlib",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-money"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 2,
+      "built": {
+        "head": "237c5e984f6be291502be32b7186b06d1b27a0e1",
+        "at": "2026-12-24T01:44:49Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/money/pull/35",
+        "head": "237c5e984f6be291502be32b7186b06d1b27a0e1"
+      },
+      "parked": null
+    },
+    "core-jvm": {
+      "upstreams": [
+        "base-libraries",
+        "base-types",
+        "change",
+        "compiler",
+        "core-jvm-compiler",
+        "logging",
+        "reflect",
+        "testlib",
+        "time",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-core"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "base-types": "2.0.0-M1",
+        "change": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "reflect": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "time": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 0,
+      "built": {
+        "head": "1a978e13069529550022d750e0b21ed59fc3f50c",
+        "at": "2026-12-24T15:44:04Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/core-jvm/pull/1835",
+        "head": "1a978e13069529550022d750e0b21ed59fc3f50c"
+      },
+      "parked": null
+    },
+    "jdbc-storage": {
+      "upstreams": [
+        "compiler",
+        "core-jvm",
+        "core-jvm-compiler",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine",
+        "artifact": "spine-rdbms"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "compiler": "2.0.0-M1",
+        "core-jvm": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 1,
+      "built": {
+        "head": "4f29f09c700c62e4e142e6944a04ae4a8cc85556",
+        "at": "2026-12-24T17:31:52Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/jdbc-storage/pull/190",
+        "head": "4f29f09c700c62e4e142e6944a04ae4a8cc85556"
+      },
+      "parked": null
+    },
+    "gcloud-jvm": {
+      "upstreams": [
+        "base-libraries",
+        "base-types",
+        "compiler",
+        "core-jvm",
+        "core-jvm-compiler",
+        "logging",
+        "testlib",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine/gcloud",
+        "artifact": "spine-datastore"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "base-libraries": "2.0.0-M1",
+        "base-types": "2.0.0-M1",
+        "compiler": "2.0.0-M1",
+        "core-jvm": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 2,
+      "built": {
+        "head": "d130ba3b393066f1fbc40c45095521687d621b8c",
+        "at": "2026-12-24T17:32:01Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/gcloud-jvm/pull/216",
+        "head": "d130ba3b393066f1fbc40c45095521687d621b8c"
+      },
+      "parked": null
+    },
+    "delivery": {
+      "upstreams": [
+        "compiler",
+        "core-jvm",
+        "core-jvm-compiler",
+        "logging",
+        "testlib",
+        "time",
+        "validation"
+      ],
+      "class": "library",
+      "version_property": "versionToPublish",
+      "probe": {
+        "group_path": "io/spine/delivery",
+        "artifact": "spine-delivery-server"
+      },
+      "state": "published-remote",
+      "target_version": "2.0.0-M1",
+      "pin_vector": {
+        "compiler": "2.0.0-M1",
+        "core-jvm": "2.0.0-M1",
+        "core-jvm-compiler": "2.0.0-M1",
+        "logging": "2.0.0-M1",
+        "testlib": "2.0.0-M1",
+        "time": "2.0.0-M1",
+        "validation": "2.0.0-M1"
+      },
+      "adapt_rounds": 3,
+      "built": {
+        "head": "bf14467f49cbdb0ffb58e86a150494d422e672a1",
+        "at": "2026-12-24T17:32:29Z"
+      },
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/delivery/pull/91",
+        "head": "bf14467f49cbdb0ffb58e86a150494d422e672a1"
+      },
+      "parked": null
+    },
+    "BuildSpeed": {
+      "upstreams": [
+        "core-jvm-compiler"
+      ],
+      "class": "verify-only",
+      "version_property": "",
+      "probe": {
+        "group_path": "",
+        "artifact": ""
+      },
+      "state": "parked",
+      "target_version": null,
+      "pin_vector": {},
+      "adapt_rounds": 0,
+      "built": null,
+      "pr": null,
+      "parked": "verify-only: its Spine versions live in .github/workflows/build.yml env (COMPILER/VALIDATION/CORE_JVM/CORE_JVM_COMPILER_VERSION), which the buildSrc pin step cannot edit; copyright commit 109fb5d kept on its wave branch for a hand-made PR once all four publish 2.0.0-M1"
+    }
+  },
+  "excluded": {},
+  "closing_pr": "https://github.com/SpineEventEngine/config/pull/873"
+}

@@ -72,8 +72,33 @@ and `plan` refuses a name whose wave is already archived:
 
 `retarget` prerequisite: every repository must be caught up to the current
 baseline first, so that every module carries the target version. Verify the
-version guards accept the jump — Maven qualifier ordering may rank `M1` below
-the `SNAPSHOT` line.
+version guards accept the jump. The local `version-bumped` gate and
+`checkVersionIncrement` in CI both accept a numbered milestone or release
+candidate of the snapshot line's own release (`2.0.0-SNAPSHOT.N` → `2.0.0-M1`).
+Any other qualifier keeps the plain ordering, which may rank it below the
+`SNAPSHOT` line.
+
+A wave of any kind can also carry a per-repo **edit step**, `--edit <kind>`:
+a mechanical change that `prep` applies after `./config/pull` and commits on its
+own. Until that commit lands, or the change turns out to be in place already,
+`status` holds the repository at `pulled`, so the change cannot be skipped. The
+only edit so far is `copyright`. It re-stamps every
+project-owned source header from the `CodeMatters Open-Source` IDEA profile,
+using the year `plan` recorded, in a commit `Update copyright headers`. A
+repository whose default profile is still `TeamDev Open-Source` is switched to
+`CodeMatters Open-Source` first. Any other default profile stops `prep` with
+exit 3, because choosing a different notice is a human decision. A file in
+which the updater would drop another holder's copyright notice is left out of
+the edit and named in the commit message; when no other file changes, the
+commit is empty and still records the edit. `prep` stops before the edit when
+the tree has uncommitted changes other than a pin fixed by hand or
+`version.gradle.kts`, which the edit would take into its commit or lose. The
+header change to `version.gradle.kts` is committed by the version step instead,
+which keeps that file's last commit subject a version subject:
+
+```bash
+./cascade plan --kind retarget --target 2.0.0-M1 --edit copyright
+```
 
 ## 2. Drive the wave
 
@@ -91,12 +116,22 @@ repeat:
 and execute what it prints, in order:
 
 - `PREP:<repo>` → `./cascade prep <repo>` — branch, `./config/pull` (own commit),
-  pin deltas (own commit), version bump/assignment (own commit). Exit 3 routes
-  to `bump-version` (deprecated `by extra(...)`, non-snapshot lines).
-- `BUILD:<repo>` → `./cascade build <repo>` — version self-gate, clean build +
-  Dokka, mavenLocal publication, dependency-reports commit. Exit 3 routes to the
-  `cascade-adapt` skill (mechanical fixes committed; semantic breakage parks the
-  repo — three adapt→rebuild rounds, then auto-park). Exit 5 = throttling halt.
+  the wave's edit step, if any (own commit), pin deltas (own commit), version
+  bump/assignment (own commit). Exit 3 names what to do: run `bump-version`
+  (deprecated `by extra(...)`, non-snapshot lines), edit a pin the step could
+  not rewrite, or choose the repository's copyright profile.
+- `BUILD:<repo>` → `./cascade build <repo>` — version self-gate, build-script
+  Base gate, clean build + Dokka, mavenLocal publication, dependency-reports
+  commit. Exit 3 routes to the `cascade-adapt` skill (mechanical fixes
+  committed; semantic breakage parks the repo — three adapt→rebuild rounds,
+  then auto-park). Exit 5 = throttling halt. The build-script Base gate stops
+  the build when `Base.versionForBuildScript` differs from `Base.version` and
+  the repo's build reads it: the pin step moves only `version`, and which Base
+  a build script needs depends on the tools it runs. `cascade-adapt` records
+  the choice with `./cascade buildscript-base <repo> follow` (rewrite and
+  commit the pin) or `keep --reason "..."`. Neither choice uses an adapt round.
+  A `keep` covers only the current value: a later pull that changes the pin
+  asks again.
 - `PREPR:<repo>` → run the `pre-pr` skill inside the repo (writes the sentinel).
 - `SHIP:<repo>` → `./cascade ship <repo>` — sentinel gate, upstream-published
   gate (the upstream has not re-bumped since this repo pinned it, the registry
@@ -133,8 +168,9 @@ and execute what it prints, in order:
   included, now provably published), exit 3 → `pre-pr` in config →
   `./cascade close --ship` opens the closing PR.
 
-Humans do exactly: review/merge PRs, resolve parks (`./cascade resume`), fix failed publishes, and
-acknowledge throttle halts. Everything else is the loop.
+Humans do exactly: review/merge PRs, resolve parks (`./cascade resume`), fix failed
+publishes, choose a copyright profile when `prep` stops on one, and acknowledge throttle
+halts. Everything else is the loop.
 
 ## 3. Drift
 
