@@ -1619,11 +1619,14 @@ cmd_next() {
         if [ -z "$closing" ]; then
             actions="CLOSE"
         else
-            # The closing PR opens as a draft too.
+            # The closing PR opens as a draft too. One closed unmerged recorded
+            # no vector: stage and ship it again. A failed `gh` call proves
+            # nothing either way, so it waits rather than calling the wave done.
             case "$(pr_readiness "$closing")" in
-                green)           actions="READY:config" ;;
-                pending|failing) actions="WAIT-REVIEW:config" ;;
-                *)               actions="DONE" ;;
+                green)        actions="READY:config" ;;
+                ready|merged) actions="DONE" ;;
+                closed)       actions="CLOSE" ;;
+                *)            actions="WAIT-REVIEW:config" ;;
             esac
         fi
     fi

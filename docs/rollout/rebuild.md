@@ -201,8 +201,9 @@ and execute what it prints, in order:
   opened by hand instead is recorded with `./cascade close --record <url>`: it
   must be a `config` PR, open or merged. `next` then stops asking for `CLOSE`.
   The closing PR is a draft too: `next` prints `WAIT-REVIEW:config` while its
-  checks run, `READY:config` once they pass, and `DONE` when it is ready for
-  review or merged.
+  checks run (or while `gh` cannot read it), `READY:config` once they pass, and
+  `DONE` when it is ready for review or merged. A closing PR closed without
+  merging recorded no vector, so `next` asks for `CLOSE` again.
 
 A park holds every repository that depends on the parked one, directly or
 through others: `next` prints no action for them, and `./cascade status` shows
