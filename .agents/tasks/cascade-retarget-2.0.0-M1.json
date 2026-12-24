@@ -590,7 +590,10 @@
         "head": "1adb920efbb8e9c8c01e26178bd13c6d4664020a",
         "at": "2026-12-24T16:54:35Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/gcloud-jvm/pull/216",
+        "head": "1adb920efbb8e9c8c01e26178bd13c6d4664020a"
+      },
       "parked": null
     },
     "delivery": {
