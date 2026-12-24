@@ -92,8 +92,8 @@ write_pin_constant() { # <file> <name> <old> <new>
 # ---------------------------------------------------------------------------
 
 # Candidate repos in CANONICAL WAVE ORDER. The raw dependency graph is cyclic —
-# the SDK is self-hosting (base-libraries consumes logging and the compiler,
-# which consume base-libraries) — so a plain toposort cannot order a wave.
+# the SDK is self-hosting (tool-base consumes base-libraries, whose build applies
+# the plugins of tool-base) — so a plain toposort cannot order a wave.
 # This recorded order is the decision that cuts the cycles: within a wave a repo
 # re-pins the wave versions of upstreams EARLIER in this order (forward edges);
 # anything later stays at its last-published (floor) version and catches up in
@@ -105,7 +105,7 @@ write_pin_constant() { # <file> <name> <old> <new>
 # --check` enforces both (see audit_order).
 # Changing this order is a reviewed change to docs/dependency-graph.md.
 repos_all() {
-    echo "reflect base-libraries dokka-tools logging testlib tool-base \
+    echo "annotations reflect logging base-libraries dokka-tools testlib tool-base \
 ProtoTap compiler validation core-jvm-compiler base-types time change money \
 core-jvm jdbc-storage gcloud-jvm delivery BuildSpeed"
 }
@@ -138,6 +138,7 @@ excluded_reason() {
 # constants and maps to nothing.
 obj_to_repo() {
     case "$1" in
+        Annotations) echo annotations ;;
         Base) echo base-libraries ;;
         BaseTypes) echo base-types ;;
         Change) echo change ;;
@@ -177,6 +178,7 @@ obj_of_alias() {
 # repo -> pin file (relative to a consumer's buildSrc local/ dir).
 repo_pin_file() {
     case "$1" in
+        annotations) echo Annotations.kt ;;
         base-libraries) echo Base.kt ;;
         base-types) echo BaseTypes.kt ;;
         change) echo Change.kt ;;
@@ -215,6 +217,7 @@ repo_track_constants() {
 # with `gh auth token`).
 repo_meta() {
     case "$1" in
+        annotations)       echo "io/spine|spine-annotations|versionToPublish|library|gcar" ;;
         base-libraries)    echo "io/spine|spine-base|versionToPublish|library|gcar" ;;
         base-types)        echo "io/spine|spine-base-types|versionToPublish|library|gcar" ;;
         change)            echo "io/spine|spine-change|versionToPublish|library|gcar" ;;
@@ -494,6 +497,11 @@ derive_scoped() {
                    grep -hoE '(^|[^.A-Za-z])(spineCompiler|coreJvmCompiler)\.[A-Za-z]' $files 2>/dev/null \
                        | grep -oE 'spineCompiler|coreJvmCompiler' \
                        | while read -r a; do obj_of_alias "$a"; done || true
+                   # `Base` keeps deprecated aliases of `Annotations` members, so a
+                   # file importing only `Base` may use both (see `canonical`).
+                   if grep -qE 'io\.spine\.dependency\.local\.Base([^A-Za-z]|$)' $files 2>/dev/null; then
+                       echo Annotations
+                   fi
                  } | sort -u)"
         # Block-aware classification: a reference creates an edge only where
         # it is a declared dependency. References inside version-management
@@ -510,8 +518,16 @@ derive_scoped() {
             # shellcheck disable=SC2086
             scopes="$(awk -v obj="$o" -v alias="$(alias_of_obj "$o")" '
                 function push(tag) { sp++; tags[sp] = tag; depths[sp] = depth }
+                # `Base.annotations` and `Base.annotationsForBuildScript` are
+                # deprecated aliases of `Annotations.lib` and `.libForBuildScript`:
+                # the artifact comes from `annotations`, not from `base-libraries`.
+                function canonical(s) {
+                    gsub(/Base\.annotationsForBuildScript/, "Annotations.libForBuildScript", s)
+                    gsub(/Base\.annotations/, "Annotations.lib", s)
+                    return s
+                }
                 {
-                    line = $0
+                    line = canonical($0)
                     if (line ~ /^[[:space:]]*(import|\/\/|\*)/) { updepth(); next }
                     # Accept both the bare `Obj.member` (backed by an import)
                     # and the fully-qualified `io.spine.dependency.local.Obj.member`,
@@ -669,10 +685,10 @@ artifacts flowing into their consumers — and says so in place.
 ## Mutual dependencies and how the SDK stays buildable
 
 The raw dependency relation is **cyclic**, because the SDK is self-hosting:
-`logging` depends on `base-libraries` (its API uses `spine-base` types), while
-`base-libraries` also depends on `logging` (its code writes logs); the same
-holds for `ProtoTap` and the `compiler`. Taken literally, neither member of
-such a pair could ever be built first.
+`tool-base` depends on `base-libraries` (its API uses `spine-base` types), while
+the build of `base-libraries` applies Gradle plugins published by `tool-base`;
+`compiler` and `validation` also depend on each other. Taken literally, neither
+member of such a pair could ever be built first.
 
 The cycles resolve because the two directions of a mutual pair are satisfied
 by **different generations of artifacts**. One direction — from the repository
@@ -695,7 +711,10 @@ chooses which by these rules, in turn:
    and tests reach no published POM. That is why `reflect`, whose only
    dependency is a test-scope one on `testlib`, comes before `base-libraries`,
    whose `spine-base` and `spine-environment` use `spine-reflect` in
-   production code.
+   production code. For the same reason `annotations`, which has no production
+   dependencies on other repositories, is the first of all, and `logging`,
+   which needs only `annotations` and `reflect` in production code, comes
+   before `base-libraries`.
 2. **Production cycles follow a convention.** Which member of a genuinely
    mutual pair counts as "earlier" is not a derivable fact, so it is recorded
    here, as reviewed documentation.
@@ -730,7 +749,7 @@ distributes to all of them identically. It is therefore a property of the
 shared build configuration rather than of any repository, and the edges below
 — derived from repository-owned build files — do not show it.
 
-The direction that *is* shown, `dokka-tools -> base-libraries`, is a real
+The direction that *is* shown, `dokka-tools -> annotations`, is a real
 declared dependency: the plugin uses `io.spine.annotation.Internal`. The
 reverse direction is a documentation-time dependency on a published version,
 so it constrains nothing about build order.
@@ -1672,14 +1691,18 @@ cmd_prep() {
 # ---------------------------------------------------------------------------
 
 BASE_PIN_FILE='buildSrc/src/main/kotlin/io/spine/dependency/local/Base.kt'
+ANNOTATIONS_PIN_FILE='buildSrc/src/main/kotlin/io/spine/dependency/local/Annotations.kt'
 
 # Files of the repo's own build that read the build-script pin of Base. The
 # definitions in `Base.kt` and in config's `DependencyResolution.kt` do not
-# count; a call of `forceBaseInProtoTasks()` does. Never fails: a no-match
+# count; a call of `forceBaseInProtoTasks()` does. Neither does `Annotations.kt`,
+# which declares its own `versionForBuildScript`, nor the deprecated
+# `Base.annotationsForBuildScript`, which reads that one. Never fails: a no-match
 # `git grep` exits 1.
 buildscript_base_readers() { # (cwd: the repo)
-    git grep -lE '[Bb]ase\.(lib|annotations)ForBuildScript|versionForBuildScript|forceBaseInProtoTasks\(\)' \
-        -- '*.kt' '*.kts' ":!$BASE_PIN_FILE" ':!buildSrc/src/main/kotlin/DependencyResolution.kt' \
+    git grep -lE '[Bb]ase\.libForBuildScript|versionForBuildScript|forceBaseInProtoTasks\(\)' \
+        -- '*.kt' '*.kts' ":!$BASE_PIN_FILE" ":!$ANNOTATIONS_PIN_FILE" \
+           ':!buildSrc/src/main/kotlin/DependencyResolution.kt' \
         || true
 }
 

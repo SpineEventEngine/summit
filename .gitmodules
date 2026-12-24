@@ -70,3 +70,6 @@
 [submodule "dokka-tools"]
 	path = dokka-tools
 	url = https://github.com/SpineEventEngine/dokka-tools.git
+[submodule "annotations"]
+	path = annotations
+	url = https://github.com/SpineEventEngine/annotations.git
