@@ -628,7 +628,10 @@
         "head": "adbe8b3aeda11b894cc7a0471ae602074dd5570e",
         "at": "2026-12-24T17:05:30Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/delivery/pull/91",
+        "head": "adbe8b3aeda11b894cc7a0471ae602074dd5570e"
+      },
       "parked": null
     },
     "BuildSpeed": {
