@@ -126,14 +126,15 @@ and execute what it prints, in order:
   moves when the wave builds its artifact earlier in the wave's order and no
   park holds it; one outside the wave, or later in the order, stays at its
   published version. Only the tracking constants move: `version`, the
-  Compiler's `fallbackVersion`, and Validation's `compilerVersion` and
-  `runtimeVersion`, which replaced its `version` in config#872. The published
-  floors (`versionForBuildScript`, `dogfoodingVersion`, `fallbackDfVersion`)
-  are left to `close`. Neither step moves a nested object such as
-  `ToolBase.JavadocFilter`, which versions another artifact. Every moved pin is
-  recorded in the manifest's `pin_vector`, and `next` and `ship` treat it as an
-  upstream: the repo waits for its publication, and a park of it blocks the
-  repo.
+  Compiler's `fallbackVersion`, and Validation's `compilerVersion`, which
+  replaced its `version` in config#872. The published floors
+  (`versionForBuildScript`, `dogfoodingVersion`, `fallbackDfVersion`) are left
+  to `close`. Neither step moves a nested object such as
+  `ToolBase.JavadocFilter`, which versions another artifact, or
+  `Validation.runtimeVersion`, which `validation-runtime` versions on a line of
+  its own. Every moved pin is recorded in the manifest's `pin_vector`, and
+  `next` and `ship` treat it as an upstream: the repo waits for its
+  publication, and a park of it blocks the repo.
 - `BUILD:<repo>` → `./cascade build <repo>` — version self-gate, build-script
   Base gate, clean build + Dokka, mavenLocal publication, dependency-reports
   commit. Exit 3 routes to the `cascade-adapt` skill (mechanical fixes
@@ -186,22 +187,22 @@ and execute what it prints, in order:
 - `CLOSE` → `./cascade close` — stages the final vector in `config` (floors
   included, now provably published), exit 3 → `pre-pr` in config →
   `./cascade close --ship` opens the closing PR. `close` never moves a pin back:
-  a constant already above the wave's version, set on purpose (Validation's
-  `runtimeVersion` was `2.0.0-M2-SNAPSHOT.001` when the `2.0.0-M1` wave closed),
-  stays and is reported. Versions rank as `version-policy.md` says: within a
-  release, `SNAPSHOT.N` < `M<n>` < `RC<n>` < the release, and `M2-SNAPSHOT.001`
-  sits between `M1` and `M2`. A value of another form stays too, with a warning.
-  So a wave that resumes the snapshot line after a milestone
-  (`2.0.0-SNAPSHOT.479` after `2.0.0-M1`) leaves the milestone in the vector.
-  `--ship` ships the vector branch as `pre-pr` reviewed it and re-pins nothing,
-  so a pin set there by hand, at an off-wave version on purpose, survives.
-  Commit such an edit before `pre-pr`: `--ship` refuses uncommitted pin edits.
-  Run again, it reuses the open closing PR. A closing PR opened by hand instead
-  is recorded with `./cascade close --record <url>`: it must be a `config` PR,
-  open or merged. `next` then stops asking for `CLOSE`. The closing PR is a
-  draft too: `next` prints `WAIT-REVIEW:config` while its checks run,
-  `READY:config` once they pass, and `DONE` when it is ready for review or
-  merged.
+  a constant already above the wave's version, set on purpose
+  (`CoreJvmCompiler.version` was set to `2.0.0-M2-SNAPSHOT.001` by hand when the
+  `2.0.0-M1` wave closed), stays and is reported. Versions rank as
+  `version-policy.md` says: within a release, `SNAPSHOT.N` < `M<n>` < `RC<n>` <
+  the release, and `M2-SNAPSHOT.001` sits between `M1` and `M2`. A value of
+  another form stays too, with a warning. So a wave that resumes the snapshot
+  line after a milestone (`2.0.0-SNAPSHOT.479` after `2.0.0-M1`) leaves the
+  milestone in the vector. `--ship` ships the vector branch as `pre-pr` reviewed
+  it and re-pins nothing, so a pin set there by hand, at an off-wave version on
+  purpose, survives. Commit such an edit before `pre-pr`: `--ship` refuses
+  uncommitted pin edits. Run again, it reuses the open closing PR. A closing PR
+  opened by hand instead is recorded with `./cascade close --record <url>`: it
+  must be a `config` PR, open or merged. `next` then stops asking for `CLOSE`.
+  The closing PR is a draft too: `next` prints `WAIT-REVIEW:config` while its
+  checks run, `READY:config` once they pass, and `DONE` when it is ready for
+  review or merged.
 
 A park holds every repository that depends on the parked one, directly or
 through others: `next` prints no action for them, and `./cascade status` shows

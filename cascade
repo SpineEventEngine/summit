@@ -255,14 +255,14 @@ repo_pin_file() {
 # advanced only by `close`, when the wave's versions are provably published.
 # A pin file declares at least one of the repo's constants; one it lacks is
 # skipped (a repo whose `buildSrc` predates a rename has the old name).
-# `validation` publishes its compiler (`compilerVersion`) and its runtime
-# (`runtimeVersion`) at its own version; both replaced `version` (config#872).
-# When the runtime gets a repository of its own (docs/libraries-first.md),
-# `runtimeVersion` moves to that repository's entry.
+# `validation` pins its compiler as `compilerVersion`, which replaced `version`
+# (config#872). The `runtimeVersion` beside it pins the runtime, which the
+# `validation-runtime` repository versions on a line of its own, so no wave of
+# `validation` moves it; that repository's entry owns it.
 repo_track_constants() {
     case "$1" in
         compiler) echo "fallbackVersion" ;;
-        validation) echo "compilerVersion runtimeVersion version" ;;
+        validation) echo "compilerVersion version" ;;
         *) echo "version" ;;
     esac
 }
@@ -505,18 +505,22 @@ pin_file_repo() { # <File.kt>
 # floor raised past the registry -- while CI resolves from the registry alone
 # and would fail to resolve it. Only top-level constants are read: a nested
 # object (e.g. ToolBase.JavadocFilter) versions a different artifact and would
-# be probed under the wrong marker.
+# be probed under the wrong marker. So is a constant the file's repo does not
+# own (`repo_vector_constants`): `Validation.runtimeVersion` versions the
+# runtime, not `validation`'s marker.
 unpublished_pins() { # <repo> -> "<upstream> <version> <File.kt>:<constant>" lines
-    local dir="$SUMMIT/$1" pf base up line c v cache
+    local dir="$SUMMIT/$1" pf base up owned line c v cache
     cache="$(mktemp)"
     for pf in "$dir"/buildSrc/src/main/kotlin/io/spine/dependency/local/*.kt; do
         [ -f "$pf" ] || continue
         base="$(basename "$pf")"
         up="$(pin_file_repo "$base")"
         { [ -n "$up" ] && [ -n "$(meta_group "$up")" ]; } || continue
+        owned=" $(repo_vector_constants "$up") "
         { grep -E "^    (private |internal |const |override )*val ($PIN_CONSTANTS)(: String)? *= *\"" "$pf" || true; } \
         | while IFS= read -r line; do
             c="$(printf '%s' "$line" | sed -E 's/.*val ([A-Za-z]+).*/\1/')"
+            case "$owned" in *" $c "*) ;; *) continue ;; esac
             v="$(printf '%s' "$line" | sed -E 's/.*"([^"]+)".*/\1/')"
             grep -qx "$up $v OK" "$cache" 2>/dev/null && continue
             if grep -qx "$up $v NO" "$cache" 2>/dev/null; then
@@ -2339,9 +2343,9 @@ cmd_close() {
     # Advance the repo's own constants — track AND published-floor
     # (`repo_vector_constants`) — to the wave versions, all provably published by
     # the precondition above. Never back: a constant already above the wave
-    # version was moved on purpose and stays (Validation's `runtimeVersion` was
-    # `2.0.0-M2-SNAPSHOT.001` when the `2.0.0-M1` wave closed), and so does one
-    # that `version_order` cannot rank, with a warning.
+    # version was moved on purpose and stays (`CoreJvmCompiler.version` was set
+    # to `2.0.0-M2-SNAPSHOT.001` by hand when the `2.0.0-M1` wave closed), and so
+    # does one that `version_order` cannot rank, with a warning.
     for repo in $(wave_repos "$wave"); do
         [ "$(meta_class "$repo")" = library ] || continue
         [ "$(mget "$wave" --arg r "$repo" '.repos[$r].parked // empty')" != "" ] && continue
