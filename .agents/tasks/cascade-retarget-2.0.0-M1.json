@@ -314,7 +314,7 @@
         "group_path": "io/spine/tools",
         "artifact": "core-jvm-gradle-plugin"
       },
-      "state": "pr-ready",
+      "state": "published-remote",
       "target_version": "2.0.0-M1",
       "pin_vector": {
         "ProtoTap": "2.0.0-M1",
@@ -332,8 +332,9 @@
         "at": "2026-12-22T18:48:56Z"
       },
       "pr": {
-        "url": "https://github.com/SpineEventEngine/core-jvm-compiler/pull/157",
-        "head": "6036433b9d0f7dd7954a65eb972fb869466c4393"
+        "url": "https://github.com/SpineEventEngine/core-jvm-compiler/pull/161",
+        "head": "7a3e2d6b50fef1e00d0806955a2938e3f4213b3d",
+        "note": "M1 first merged by #157 (merge b9eb0ccb31); its Publish run 51453032851 failed at the Plugin Portal validation before any upload (no pluginMaven publication). #160 fixed that at .135; #161 republished M1 from merge 46486d08ba (run 51474670440)"
       },
       "parked": null
     },
@@ -365,7 +366,10 @@
         "head": "208920a2311e0eafd6f4d6260ddc7480b02147f5",
         "at": "2026-12-22T17:52:11Z"
       },
-      "pr": null,
+      "pr": {
+        "url": "https://github.com/SpineEventEngine/base-types/pull/59",
+        "head": "208920a2311e0eafd6f4d6260ddc7480b02147f5"
+      },
       "parked": null
     },
     "change": {
@@ -502,8 +506,8 @@
       },
       "adapt_rounds": 0,
       "built": {
-        "head": "b7d956225ca8051a4ce99592ac2271999bed2d86",
-        "at": "2026-12-22T17:54:34Z"
+        "head": "751adb795d6a4b621c2f6078e4e6e444cb0f9c96",
+        "at": "2026-12-23T19:45:02Z"
       },
       "pr": null,
       "parked": null
