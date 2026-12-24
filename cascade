@@ -100,14 +100,15 @@ write_pin_constant() { # <file> <name> <old> <new>
 # the next wave — exactly the generation-lag pattern the repos already live by.
 # The rule: a repo comes after everything it depends on, so repos that depend
 # on no others come first. Inside a cycle, a repo whose remaining dependencies
-# are test-only goes first (only its tests lag, and tests reach no POM); only a
-# genuine production cycle falls back to "tools before libraries". `graph
-# --check` enforces both (see audit_order).
+# are test-only or build-time goes first (neither is declared in a POM). So
+# libraries come before the tools, except in the one production cycle that is
+# left, around `compiler` and `validation`; docs/libraries-first.md tells how to
+# remove it. `graph --check` enforces the rule (see audit_order).
 # Changing this order is a reviewed change to docs/dependency-graph.md.
 repos_all() {
     echo "annotations reflect logging base-libraries dokka-tools testlib tool-base \
-ProtoTap compiler validation core-jvm-compiler base-types time change money \
-core-jvm jdbc-storage gcloud-jvm delivery BuildSpeed"
+ProtoTap compiler validation base-types time change core-jvm \
+core-jvm-compiler money jdbc-storage gcloud-jvm delivery BuildSpeed"
 }
 
 # Position of a repo in the canonical order (1-based; 0 = unknown).
@@ -120,10 +121,11 @@ order_pos() {
     echo 0
 }
 
-# Manual edges the file-grep cannot see (dependencies wired through
-# config-distributed convention scripts rather than repo-owned build files).
+# Manual "upstream downstream scope" edges the file-grep cannot see (dependencies
+# wired through config-distributed convention scripts rather than repo-owned
+# build files).
 extra_edges() {
-    echo "core-jvm-compiler core-jvm"
+    echo "core-jvm-compiler core-jvm build"
 }
 
 # Default exclusions, with reasons surfaced by `plan`.
@@ -459,8 +461,15 @@ registry_marker_ok() { # <repo>
 # Emit "upstream downstream scope" triples derived from consumer-owned build
 # files. An edge requires an actual USAGE of the dependency object (a bare
 # import proves nothing and stale imports do occur). Scope classes:
-#   main  — declared dependency or applied plugin (api/implementation/...)
-#   test  — test-only declarations (testImplementation/testFixtures*/...)
+#   main  — declared dependency of the published code (api/implementation/...)
+#   build — used to build the repository, but not declared in its POMs: a build
+#           script classpath, an applied plugin, or a code generator
+#           (classpath/spineCompiler/ksp/...)
+#   test  — test-only declarations (testImplementation/testFixtures*/...), and
+#           any declared dependency of the modules under `tests/`, which are
+#           never published
+# A plugin that adds libraries to the project still puts them into its POMs;
+# docs/libraries-first.md lists such plugins.
 # References inside version-management constructs (force/constraints/exclude)
 # create no edge at all — see the classifier below.
 # Every repo's buildSrc *contains* all local objects post-pull, so only files
@@ -509,14 +518,15 @@ derive_scoped() {
         # edge: those lists are routinely copy-pasted between repositories and
         # pin versions of artifacts that may not occur in this project at all
         # (proven by ProtoTap, whose force list names the Compiler while its
-        # dependencies blocks never do). Bare `Obj.member,` lines inside a
+        # dependencies blocks never do). Neither does an `Obj.group to Obj.artifact`
+        # pair: it names a module to exclude (see validation/java-bundle). Bare `Obj.member,` lines inside a
         # `dependencies { listOf(...) }` are real declarations (see
         # compiler/api) and default to main scope.
         for o in $objs; do
             up="$(obj_to_repo "$o")"
             [ -n "$up" ] && [ "$up" != "$repo" ] || continue
             # shellcheck disable=SC2086
-            scopes="$(awk -v obj="$o" -v alias="$(alias_of_obj "$o")" '
+            scopes="$(awk -v obj="$o" -v alias="$(alias_of_obj "$o")" -v tests="$SUMMIT/$repo/tests/" '
                 function push(tag) { sp++; tags[sp] = tag; depths[sp] = depth }
                 # `Base.annotations` and `Base.annotationsForBuildScript` are
                 # deprecated aliases of `Annotations.lib` and `.libForBuildScript`:
@@ -528,6 +538,7 @@ derive_scoped() {
                 }
                 {
                     line = canonical($0)
+                    declared = (index(FILENAME, tests) == 1) ? "test" : "main"
                     if (line ~ /^[[:space:]]*(import|\/\/|\*)/) { updepth(); next }
                     # Accept both the bare `Obj.member` (backed by an import)
                     # and the fully-qualified `io.spine.dependency.local.Obj.member`,
@@ -537,12 +548,14 @@ derive_scoped() {
                     # accessor alias (`spineCompiler.member`) counts the same way.
                     use = match(line, "(^|[^.A-Za-z])(io\\.spine\\.dependency\\.local\\.)?" obj "\\.[A-Za-z]")
                     if (!use && alias != "") use = match(line, "(^|[^.A-Za-z])" alias "\\.[A-Za-z]")
+                    if (line ~ ("(^|[^.A-Za-z])" obj "\\.group to ")) use = 0
                     if (use) {
                         if (line ~ /(^|[^A-Za-z])test[A-Za-z]*\(/)        print "test"
-                        else if (line ~ /(^|[^A-Za-z])(api|implementation|compileOnly|compileOnlyApi|runtimeOnly|annotationProcessor|classpath|kapt|ksp)\(/) print "main"
+                        else if (line ~ /(^|[^A-Za-z])(classpath|spineCompiler|annotationProcessor|kapt|ksp)\(/) print "build"
+                        else if (line ~ /(^|[^A-Za-z])(api|implementation|compileOnly|compileOnlyApi|runtimeOnly)\(/) print declared
                         else if (line ~ /(^|[^A-Za-z])(force|exclude|constraints|forceArtifacts)[[:space:]]*[({]/) { }
                         else if (sp > 0 && tags[sp] == "vm") { }
-                        else if (sp > 0 && tags[sp] == "deps") print "main"
+                        else if (sp > 0 && tags[sp] == "deps") print declared
                         # any other context (dokka config, interpolation, ...) -> no edge
                     }
                     # context openers seen on this line, at current depth
@@ -562,6 +575,7 @@ derive_scoped() {
                 }' $files 2>/dev/null | sort -u)"
             case "$scopes" in
                 *main*) echo "$up $repo main" ;;
+                *build*) echo "$up $repo build" ;;
                 *test*) echo "$up $repo test" ;;
             esac
         done
@@ -587,7 +601,7 @@ derive_scoped() {
                 | tr -d '"' | sort -u \
                 | sed 's/^io\.spine\.prototap$/ProtoTap/; s/^io\.spine\.compiler$/compiler/; s/^io\.spine\.core-jvm$/core-jvm-compiler/; s/^io\.spine\..*$/tool-base/'
         } | sort -u | while read -r up; do
-            [ -n "$up" ] && [ "$up" != "$repo" ] && echo "$up $repo main"
+            [ -n "$up" ] && [ "$up" != "$repo" ] && echo "$up $repo build"
         done
         # Convention plugins that add `TestLib.lib` on their own. Both add it to
         # tests only: `module-testing` to `testImplementation`, `kmp-module` to
@@ -597,18 +611,18 @@ derive_scoped() {
             { grep -qE '^[[:space:]]*`(module-testing|kmp-module)`[[:space:]]*$' $files 2>/dev/null \
                 && echo "testlib $repo test"; } || true
         fi
-    done | { cat; extra_edges | sed 's/$/ main/'; } | apply_scope_rules
+    done | { cat; extra_edges; } | apply_scope_rules
 }
 
 # Owner-decided scope overrides, then collapse duplicate (up, down) pairs to
-# their strongest scope (main > test > other) so each edge renders exactly once.
+# their strongest scope (main > build > test) so each edge renders exactly once.
 # ProtoTap is test-only BY DECISION: it taps `protoc` output in tests and is
 # never a production dependency of any repository.
 apply_scope_rules() {
     awk '
     $1 == "ProtoTap" { $3 = "test" }
     {
-        rank = ($3 == "main") ? 3 : ($3 == "test") ? 2 : 1
+        rank = ($3 == "main") ? 3 : ($3 == "build") ? 2 : 1
         key = $1 " " $2
         if (rank > best[key]) { best[key] = rank; scope[key] = $3 }
     }
@@ -687,8 +701,8 @@ artifacts flowing into their consumers — and says so in place.
 The raw dependency relation is **cyclic**, because the SDK is self-hosting:
 `tool-base` depends on `base-libraries` (its API uses `spine-base` types), while
 the build of `base-libraries` applies Gradle plugins published by `tool-base`;
-`compiler` and `validation` also depend on each other. Taken literally, neither
-member of such a pair could ever be built first.
+`compiler` and `validation` depend on each other even in production code. Taken
+literally, neither member of such a pair could ever be built first.
 
 The cycles resolve because the two directions of a mutual pair are satisfied
 by **different generations of artifacts**. One direction — from the repository
@@ -706,33 +720,37 @@ that depend on no others come first. Only a cycle forces one of its members to
 be built against a previously published version of another, and the order
 chooses which by these rules, in turn:
 
-1. **Tests lag first.** A repository whose remaining dependencies in the cycle
-   are test-only is built first: only its tests use the previous generation,
-   and tests reach no published POM. That is why `reflect`, whose only
+1. **Tests and builds lag first.** A repository whose remaining dependencies in
+   the cycle are test-only is built first: only its tests use the previous
+   generation, and tests reach no published POM. That is why `reflect`, whose only
    dependency is a test-scope one on `testlib`, comes before `base-libraries`,
    whose `spine-base` and `spine-environment` use `spine-reflect` in
    production code. For the same reason `annotations`, which has no production
    dependencies on other repositories, is the first of all, and `logging`,
    which needs only `annotations` and `reflect` in production code, comes
    before `base-libraries`.
+   The same holds for build-time dependencies: a Gradle plugin on the
+   build-script classpath, or a code generator, is not declared in the POMs.
+   Libraries use `core-jvm-compiler` only this way, while it uses `time` and
+   `core-jvm` in production code. So the libraries come first, though they
+   apply the plugin it publishes.
 2. **Production cycles follow a convention.** Which member of a genuinely
    mutual pair counts as "earlier" is not a derivable fact, so it is recorded
    here, as reviewed documentation.
 
 `./cascade graph --check`, which `./cascade plan` runs before a wave starts,
 fails when the order places a repository before one it depends on one-way, or
-lets a production dependency lag where the provider depends back only through
-tests.
+lets a production dependency lag where the provider depends back only in tests
+or at build time.
 
-The convention for production cycles is **tools before libraries**: the
-code-generation tools (`tool-base`, `ProtoTap`, `compiler`, `validation`,
-`core-jvm-compiler`) are built against the previous generation of the
-libraries, and the libraries are then built against the current generation of
-the tools. A library therefore
-depends on tools of its own generation, and only the tools carry a dependency
-on the generation behind them. The alternative — libraries first — is equally
-consistent but puts the lag in the libraries, whose artifacts are the ones
-consumed at runtime.
+One production cycle is left. `compiler` uses `time`, `core-jvm`, and the
+Validation runtime. In turn, `time` and `core-jvm` use this runtime, which
+the `validation` repository publishes, and `time` also publishes two extensions
+of the tools. In this cycle `compiler` and `validation` come first, so `compiler`
+is built against the previous generation of the libraries, and in a release wave
+its POMs depend on snapshots. This follows from where the modules live, and is
+not a goal: [`libraries-first.md`](libraries-first.md) describes the moves that
+remove the cycle and let all the libraries be released before the tools.
 
 EOF
         i=1
@@ -759,8 +777,8 @@ so it constrains nothing about build order.
 Declared production-scope dependencies between the repositories — the
 structure of the published artifacts. For readability the diagram omits edges
 implied by longer paths: `c --> b --> a` means `c` also depends on `a`
-directly. Arrows point at the dependency. The complete relation (production
-and test scope) is the machine-readable list at the bottom of this file.
+directly. Arrows point at the dependency. The complete relation (production,
+build, and test scope) is the machine-readable list at the bottom of this file.
 References that merely manage versions — `force(...)`, `constraints`,
 `exclude` — are not dependencies and create no edge.
 
@@ -784,6 +802,22 @@ pairs, never in the production diagram.</summary>
 flowchart BT
 EOF
         printf '%s\n' "$scoped" | awk '$3 == "test" {print $1 " " $2}' \
+            | forward_edges | sort | while read -r line; do
+            [ -n "$line" ] && echo "    ${line#* } --> ${line% *}"
+        done
+        cat <<'EOF'
+```
+
+</details>
+
+<details>
+<summary>Build-time dependencies (Gradle plugins on the build-script classpath
+and code generators, not declared in the published POMs).</summary>
+
+```mermaid
+flowchart BT
+EOF
+        printf '%s\n' "$scoped" | awk '$3 == "build" {print $1 " " $2}' \
             | forward_edges | sort | while read -r line; do
             [ -n "$line" ] && echo "    ${line#* } --> ${line% *}"
         done
@@ -851,7 +885,7 @@ order — must land here, reviewed, first.
 
 ## Complete dependency list (machine-readable)
 
-Every direct **declared** dependency (production and test scope), one
+Every direct **declared** dependency (production, build, and test scope), one
 `dependent dependency` pair per line — the left repository depends on
 artifacts published by the right one. Both directions of the mutual pairs are
 included; version-management references are excluded; the diagrams above are
@@ -872,10 +906,11 @@ EOF
 #    one-way dependency, and C belongs after P. (This check caught ProtoTap
 #    being placed before tool-base.)
 #  - C depends on P in production code, and P reaches C back only through
-#    test dependencies: P belongs before C, so that only P's tests use the
-#    previous generation of C. Otherwise C's published POMs depend on the
+#    test or build-time dependencies: P belongs before C, so that only the
+#    tests or the build of P use the previous generation of C. Otherwise C's published POMs depend on the
 #    previous generation of P, a snapshot in a release wave. (This check
-#    catches base-libraries placed before reflect.)
+#    catches base-libraries placed before reflect, and core-jvm-compiler
+#    placed before core-jvm.)
 # Production-scope cycles remain; their floor edges are the documented lag.
 # Returns non-zero when anything is reported.
 audit_order() { # $1: scoped "up down scope" relation
@@ -909,7 +944,7 @@ audit_order() { # $1: scoped "up down scope" relation
                 printf "!! order: %s depends on %s one-way — move %s after %s\n", c, p, c, p
                 bad++
             } else if (scope[e] == "main" && !mr[p SUBSEP c]) {
-                printf "!! order: %s depends on %s in production code, and %s depends back on %s only through tests — move %s before %s\n", c, p, p, c, p, c
+                printf "!! order: %s depends on %s in production code, and %s depends back on %s only in tests or at build time — move %s before %s\n", c, p, p, c, p, c
                 bad++
             }
         }

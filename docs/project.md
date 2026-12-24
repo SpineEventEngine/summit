@@ -46,3 +46,5 @@ mechanics) with an agent-driven playbook (the judgement steps):
   repositories in dependency order (a `config` refresh, an upstream ripple, or a
   coordinated version retarget), driven by the [`cascade`](../cascade) script
   against the build-order contract in [`dependency-graph.md`](dependency-graph.md).
+  [`libraries-first.md`](libraries-first.md) is the design for releasing the libraries
+  before the tools, and tells which steps of it are done.

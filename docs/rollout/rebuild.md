@@ -58,6 +58,12 @@ continuing.** `plan` prints every repository it leaves out, with the reason;
 stragglers (`reflect`, `testlib`, `money`) were caught up one at a time in
 October 2026 and are no longer excluded.
 
+A `ripple` wave rebuilds the repositories that depend on the seed, directly or not,
+and come after it in the canonical order. A repository that comes before the seed keeps
+using its previously published version. For example, a ripple from `core-jvm-compiler`
+rebuilds `money`, `jdbc-storage`, `gcloud-jvm`, `delivery`, and `BuildSpeed`, but not
+`time` or `core-jvm`.
+
 To run a wave for a single repository, scope the wave to it with one
 `--exclude <repo>` for each other repository (the option takes a single
 repository and is repeated) and give it its own name with `--slug-suffix <repo>`.
